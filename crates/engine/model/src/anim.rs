@@ -322,6 +322,8 @@ pub static ANIMATIONS: &[(&str, &str, AnimClass, u32, u32, &[&str])] = &[
     ("expand", "Expand", AnimClass::Entrance, 55, 500, &[]),
     ("rise", "Rise Up", AnimClass::Entrance, 37, 1000, &[]),
     ("spinner", "Spinner", AnimClass::Entrance, 49, 1000, &[]),
+    ("plus", "Plus", AnimClass::Entrance, 13, 500, &["in", "out"]),
+    ("wedge", "Wedge", AnimClass::Entrance, 20, 500, &[]),
     ("pulse", "Pulse", AnimClass::Emphasis, 26, 500, &[]),
     ("colorPulse", "Color Pulse", AnimClass::Emphasis, 27, 500, &[]),
     ("teeter", "Teeter", AnimClass::Emphasis, 32, 1000, &[]),
@@ -353,6 +355,18 @@ pub static ANIMATIONS: &[(&str, &str, AnimClass, u32, u32, &[&str])] = &[
     ("swivelOut", "Swivel", AnimClass::Exit, 45, 2000, &["horizontal", "vertical"]),
     ("bounceOut", "Bounce", AnimClass::Exit, 26, 2000, &[]),
     ("dissolveOut", "Dissolve Out", AnimClass::Exit, 9, 500, &[]),
+    ("blindsOut", "Blinds", AnimClass::Exit, 3, 500, &["horizontal", "vertical"]),
+    ("boxOut", "Box", AnimClass::Exit, 4, 500, &["in", "out"]),
+    ("checkerboardOut", "Checkerboard", AnimClass::Exit, 5, 500, &["across", "down"]),
+    ("circleOut", "Circle", AnimClass::Exit, 6, 500, &["in", "out"]),
+    ("diamondOut", "Diamond", AnimClass::Exit, 8, 500, &["in", "out"]),
+    ("plusOut", "Plus", AnimClass::Exit, 13, 500, &["in", "out"]),
+    ("peekOut", "Peek Out", AnimClass::Exit, 12, 500, &["bottom", "left", "top", "right"]),
+    ("stripsOut", "Strips", AnimClass::Exit, 18, 500, &["upLeft", "upRight", "downLeft", "downRight"]),
+    ("wedgeOut", "Wedge", AnimClass::Exit, 20, 500, &[]),
+    ("contract", "Contract", AnimClass::Exit, 55, 500, &[]),
+    ("sinkDown", "Sink Down", AnimClass::Exit, 37, 1000, &[]),
+    ("spinnerOut", "Spinner", AnimClass::Exit, 49, 1000, &[]),
     ("lines", "Lines", AnimClass::Path, 64, 2000, &["down", "up", "right", "left"]),
     ("arcs", "Arcs", AnimClass::Path, 37, 2000, &["down", "up", "right", "left"]),
     ("turns", "Turns", AnimClass::Path, 43, 2000, &["down", "up", "right", "left"]),
@@ -373,6 +387,42 @@ pub static ANIMATIONS: &[(&str, &str, AnimClass, u32, u32, &[&str])] = &[
 
 pub fn animation_info(effect: &str, class: AnimClass) -> Option<&'static (&'static str, &'static str, AnimClass, u32, u32, &'static [&'static str])> {
     ANIMATIONS.iter().find(|a| a.0 == effect && a.2 == class).or_else(|| ANIMATIONS.iter().find(|a| a.0 == effect))
+}
+
+/// The entrance an exit effect plays backwards (an entrance is its own).
+pub fn entrance_of(effect: &str) -> &str {
+    match effect {
+        "disappear" => "appear",
+        "shrinkTurn" => "grow",
+        "contract" => "expand",
+        "sinkDown" => "rise",
+        other => other.strip_suffix("Out").unwrap_or(other),
+    }
+}
+
+/// Whether `effect` recolours what it plays on, towards [`Animation::color`].
+pub fn has_color(effect: &str) -> bool {
+    matches!(effect, "colorPulse" | "objectColor" | "fillColor" | "lineColor" | "fontColor")
+}
+
+/// The `shapes` motion path for `option`: a round trip along the figure's outline, from the middle of
+/// its top.
+fn figure_path(option: &str) -> String {
+    // The corners after the top's middle, as parts of the figure's half width and its height.
+    let corners: &[(f64, f64)] = match option {
+        "diamond" => &[(1.0, 0.5), (0.0, 1.0), (-1.0, 0.5)],
+        "hexagon" => &[(0.5, 0.0), (1.0, 0.5), (0.5, 1.0), (-0.5, 1.0), (-1.0, 0.5), (-0.5, 0.0)],
+        "triangle" => &[(1.0, 1.0), (-1.0, 1.0)],
+        "square" => &[(1.0, 0.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, 0.0)],
+        "trapezoid" => &[(0.5, 0.0), (1.0, 1.0), (-1.0, 1.0), (-0.5, 0.0)],
+        "octagon" => &[(0.4, 0.0), (1.0, 0.3), (1.0, 0.7), (0.4, 1.0), (-0.4, 1.0), (-1.0, 0.7), (-1.0, 0.3), (-0.4, 0.0)],
+        "parallelogram" => &[(1.0, 0.0), (0.5, 1.0), (-1.0, 1.0), (-0.5, 0.0)],
+        "pentagon" => &[(1.0, 0.38), (0.62, 1.0), (-0.62, 1.0), (-1.0, 0.38)],
+        _ => return "M 0 0 C 0.1 0 0.1 0.15 0 0.15 C -0.1 0.15 -0.1 0 0 0 Z".into(),
+    };
+    let round = |v: f64| (v * 1e6).round() / 1e6;
+    let lines: String = corners.iter().map(|(x, y)| format!(" L {} {}", round(x * 0.075), round(y * 0.15))).collect();
+    format!("M 0 0{lines} Z")
 }
 
 /// Default motion paths, in slide-fraction units relative to the shape's position.
@@ -404,7 +454,7 @@ pub fn default_path(effect: &str, option: &str) -> String {
                 fy + dy
             )
         }
-        "shapes" => "M 0 0 C 0.1 0 0.1 0.15 0 0.15 C -0.1 0.15 -0.1 0 0 0 Z".into(),
+        "shapes" => figure_path(option),
         "loops" => "M 0 0 C 0.1 -0.1 0.2 0.1 0.1 0.1 C 0 0.1 0.1 -0.1 0.25 0".into(),
         _ => format!("M 0 0 L {dx} {dy}"),
     }

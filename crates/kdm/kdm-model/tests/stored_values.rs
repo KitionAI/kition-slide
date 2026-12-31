@@ -980,3 +980,11 @@ fn an_at_least_line_spacing_is_stored_and_read_back() {
         body(&p).map(|b| b.paragraphs.iter().map(|p| p.props.line_spacing).collect::<Vec<_>>())
     );
 }
+
+/// The effects a stored animation may name are the ones the kit plays, in the gallery's order.
+#[test]
+fn the_schema_names_every_animation_effect() {
+    let schema: Value = serde_json::from_str(include_str!("../model/schema.json")).unwrap_or_else(|error| panic!("{error}"));
+    let effects: Vec<&str> = kition_slide_model::anim::ANIMATIONS.iter().map(|effect| effect.0).collect();
+    assert_eq!(schema["types"]["Animation"]["fields"]["props"]["members"]["effect"]["values"], json!(effects));
+}

@@ -171,3 +171,20 @@ fn shapes_fingerprint_ignores_ids_but_not_edits() {
     a.text = Some(text::TextBody::plain("Edited"));
     assert_ne!(shapes_fingerprint(std::slice::from_ref(&a), &[]), before, "an edit shows");
 }
+
+#[test]
+fn a_show_goes_through_what_is_set_up_for_it_without_the_hidden_slides() {
+    let slides = (1..=5).map(|id| std::sync::Arc::new(Slide { id: SlideId(id), hidden: id == 3, ..Default::default() })).collect();
+    let mut p = SlideFile { slides, ..Default::default() };
+    assert_eq!(p.show_order(), [0, 1, 3, 4]);
+    p.show.range = Some((2, 4));
+    assert_eq!(p.show_order(), [1, 3]);
+    p.show.range = Some((3, 3));
+    assert_eq!(p.show_order(), [0, 1, 3, 4], "a range of hidden slides is no range");
+    p.custom_shows = vec![CustomShow { name: "Short".into(), slides: [5, 1, 3, 9, 1].map(SlideId).to_vec() }];
+    p.show.custom_show = Some("Short".into());
+    assert_eq!(p.show_order(), [4, 0, 0], "in its own order, a slide as often as it is in it");
+    p.show.custom_show = Some("Gone".into());
+    p.show.range = None;
+    assert_eq!(p.show_order(), [0, 1, 3, 4]);
+}

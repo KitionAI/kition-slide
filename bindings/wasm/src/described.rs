@@ -428,7 +428,9 @@ pub fn describe(id: &str) -> &'static str {
         "spelling.check" => "Lists the words not in the built-in word list, by slide and shape.",
         "show.fromStart" => "Starts the slide show from the first slide.",
         "show.fromCurrent" => "Starts the slide show from the current slide.",
-        "show.setup" => "Sets slide show options: presenter or kiosk mode, looping, narration, animations, timings and slide range.",
+        "show.setup" => {
+            "Sets slide show options: presenter or kiosk mode, looping, narration, animations, timings, media controls and the slides it shows (a range or a custom show)."
+        }
         "show.customShow" => "Creates or replaces a custom show named `name` from the slides in `slides` (their ids), or deletes it.",
         "file.inspect" => {
             "Answers the presentation: slides with ids, titles, layouts and shape counts, sections, layouts, the current slide and selection, slide size, document properties, theme and fonts. Start here."
@@ -691,9 +693,7 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("media.options", "hide") => r#"{"type":"boolean","description":"hide while not playing"}"#,
         ("media.options", "loop") => r#"{"type":"boolean"}"#,
         ("media.options", "rewind") => r#"{"type":"boolean","description":"rewind after playing"}"#,
-        ("animation.timing", "rewind") => {
-            r#"{"type":"boolean","description":"when it has played, the object is again as it was before it; saved in the file, but Kition's own show does not play it"}"#
-        }
+        ("animation.timing", "rewind") => r#"{"type":"boolean","description":"when it has played, the object is again as it was before it"}"#,
         ("drawing.transform", "flipH") => r#"{"type":"boolean"}"#,
         ("drawing.transform", "flipV") => r#"{"type":"boolean"}"#,
         ("drawing.transform", "rotateBy") => r#"{"type":"number","description":"degrees"}"#,
@@ -800,6 +800,9 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("comment.place", "anchors") => r#"{"type":"array","description":"comment anchors: {ids, range?}"}"#,
         ("show.setup", "range") => {
             r#"{"oneOf":[{"type":"object","properties":{"first":{"type":"integer","minimum":1,"required":true},"last":{"type":"integer","minimum":1,"required":true}},"additionalProperties":false},{"type":"null"}],"description":"{first, last}: slide numbers from 1, or null for every slide"}"#
+        }
+        ("show.setup", "customShow") => {
+            r#"{"oneOf":[{"type":"string"},{"type":"null"}],"description":"the custom show to play, by its name; null for the slides of `range`"}"#
         }
         ("command.list", "filter") => r#"{"type":"string","description":"a substring of the ids and labels"}"#,
         ("media.seek", "time") => r#"{"type":"number","description":"milliseconds from the start"}"#,

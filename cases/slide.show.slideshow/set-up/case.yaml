@@ -1,0 +1,20 @@
+format: 1
+id: slide.show.slideshow/set-up
+feature: slide.show.slideshow
+intent: "The slide show goes through what is set up for it: hidden slides are passed both ways (a typed number still goes to one), a slide with a time of its own goes on by itself and not by a click where it says so, a custom show plays its slides in its order, and a show that loops starts again after its last slide."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/slideshow.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/slideshow.mjs, chromium, show-setup]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-31"

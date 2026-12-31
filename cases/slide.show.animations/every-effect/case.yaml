@@ -1,0 +1,45 @@
+format: 1
+id: slide.show.animations/every-effect
+feature: slide.show.animations
+intent: >-
+  Every animation effect the gallery lists, with each of its options, shows: part of the way through
+  it the slide differs from before it and from after it, and no two options of one effect draw the same.
+  An entrance ends as the slide is and an exit starts so, without a jump. A group turns grey, darker and
+  lighter as a shape does. The stored model names every effect, and a .pptx keeps each effect's option.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/render/render/tests/effects.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      test: effects
+      filter: every_effect_shows_half_way_and_none_is_another
+  - cargo-test:
+      package: kition-slide-render
+      test: effects
+      filter: an_entrance_ends_as_the_slide_is_and_an_exit_starts_so
+  - cargo-test:
+      package: kition-slide-render
+      test: effects
+      filter: a_group_and_a_picture_turn_grey
+  - cargo-test:
+      package: kition-slide-render
+      test: effects
+      filter: a_spin_turns_the_way_its_option_says
+  - cargo-test:
+      package: kdm-model
+      test: stored_values
+      filter: the_schema_names_every_animation_effect
+  - cargo-test:
+      package: kition-slide-pptx
+      test: roundtrip
+      filter: every_animation_option_survives
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 120

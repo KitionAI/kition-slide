@@ -235,10 +235,12 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `slide.hide` (writes): Hides the slides in `ids` (else the selected slides, else the current one) from the slide show, or shows them again with `hidden: false`.
   - `hidden` boolean
   - `ids` string[]
-- `show.setup` (writes): Sets slide show options: presenter or kiosk mode, looping, narration, animations, timings and slide range.
+- `show.setup` (writes): Sets slide show options: presenter or kiosk mode, looping, narration, animations, timings, media controls and the slides it shows (a range or a custom show).
+  - `customShow` string or null, the custom show to play, by its name; null for the slides of `range`
   - `kind` string, one of `speaker` | `browsed` | `kiosk`
   - `loop` boolean
   - `range` object or null, {first, last}: slide numbers from 1, or null for every slide
+  - `showMediaControls` boolean
   - `useTimings` boolean
   - `withoutAnimation` boolean
   - `withoutNarration` boolean
@@ -536,7 +538,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `duration` integer, milliseconds
   - `index` integer, a position counted from 0 (the first is 0); else selected shapes
   - `repeat` integer or string, how many times it plays, or untilNextClick
-  - `rewind` boolean, when it has played, the object is again as it was before it; saved in the file, but Kition's own show does not play it
+  - `rewind` boolean, when it has played, the object is again as it was before it
   - `start` string, one of `onClick` | `withPrevious` | `afterPrevious`
   - `trigger` string, a shape's id, `shape:` and 32 hex digits, as slide_inspect and drawing.describe list it
 

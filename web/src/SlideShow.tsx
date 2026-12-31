@@ -3,6 +3,8 @@ import { IconButton, type KitEngine } from '@kition/base/editor'
 import { ChevronLeftIcon, ChevronRightIcon, XIcon } from '@kition/tessera/icons/react'
 import type { SlideShowOptions } from './useSlideView'
 import { useSlides } from './slides'
+import { readShowPlan, type ShowPlan } from './showPlan'
+import { mainSteps, SlidePlayer, type Played } from './slidePlayer'
 import { CanvasMenu } from './ContextMenu'
 import type { MenuEntry, MenuModel } from './contextMenus'
 import { wheelNotches } from './zoom'
@@ -15,18 +17,6 @@ const TYPED_CLEAR_MS = 3000
 
 type Screen = 'black' | 'white' | null
 
-/** A slide's animation steps (the engine's `slidePlayback`). */
-type Playback = { size: [number, number]; steps: { trigger: number | null; length: number }[]; triggers: { id: number; frame: [number, number, number, number] }[] }
-/** Where the show is in the slide's steps: those played, and the one playing since `since` (ms). */
-type Built = { slide: number; done: number[]; playing: { step: number; since: number } | null }
-
-/** The steps of the slide's own sequence (not a trigger's), from 0. */
-const mainSteps = (playback: Playback | null) => (playback?.steps ?? []).flatMap((step, at) => (step.trigger == null ? [at] : []))
-/** A frame drawn slower than this draws the next ones smaller while the step plays. */
-const SLOW_FRAME_MS = 45
-/** The narrowest frame drawn while a step plays. */
-const MIN_FRAME_WIDTH = 640
-
 /**
  * The slide show: one slide at a time, full
  * screen, rendered at the screen's resolution. A click, Space, Right, Down, Return, Page Down and N
@@ -38,12 +28,15 @@ const MIN_FRAME_WIDTH = 640
  * the bottom left (Previous, Next, End Show) show while the pointer moves and hide after it rested
  * 2.5 s (not while it is on the bar). `onEnd` gets the slide shown last, where the editor goes.
  *
- * A slide's animations play as the engine's `slidePlayback` steps them: the slide comes up with its
- * first step playing (what starts before any click); each step on plays the next click's step, and
- * a step on while one plays ends it at once; back takes the last played step away; going back to
- * a slide shows it fully built. A click on a shape that triggers animations plays its next step.
- * Each frame is drawn by the engine (`renderSlidePlayed`), smaller while frames come slowly and
- * in full once the step ends. Transitions are not played.
+ * It goes through the slides Set Up Show picks (a custom show, a range) without the hidden ones, and
+ * from the last to the first again where it loops. A slide comes in with its transition, from black
+ * where the show starts, and going back plays the transition of the slide left backwards; a step on
+ * while one plays ends it. Then the slide's animations play as the engine's `slidePlayback` steps
+ * them (`SlidePlayer`): first what starts before any click; each step on plays the next click's step,
+ * and a step on while one plays ends it at once; back takes the last played step away; a slide gone
+ * back to shows fully built. A click on a shape that triggers animations plays its next step. A slide
+ * with a time of its own goes on by itself once that has passed (its clicks' steps play first), and
+ * one that does not go on by a click waits for a key, the bar or its time.
  */
 export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: KitEngine; from: number; slides: number; onEnd: (last: number) => void; hint: string; options: SlideShowOptions }) {
   const { query, run, t, facts } = useSlides()
@@ -58,18 +51,18 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
   const nextCanvas = useRef<HTMLCanvasElement>(null)
   const [notes, setNotes] = useState('')
   const entered = useRef(performance.now())
-  /** The shown slide's steps, once the engine answered. */
-  const playback = useRef<Playback | null>(null)
-  const built = useRef<Built>({ slide: from, done: [], playing: null })
-  /** Whether the slide comes up built (gone back to) or with its first step playing. */
-  const arriveBuilt = useRef(false)
-  /** Draws the shown slide as `built` says (set by the drawing effect). */
-  const redraw = useRef<() => void>(() => undefined)
-  const [steps, setSteps] = useState({ done: 0, playing: false })
+  /** Plays the shown slide on the canvas. */
+  const player = useRef<SlidePlayer | null>(null)
+  const [plan, setPlan] = useState<ShowPlan | null>(null)
+  /** Where the shown slide is in the plan's slides, or -1 off them (a slide gone to by its number). */
+  const place = useRef(-1)
+  /** How the next slide comes in: from the one shown before it, and whether that is a step back. */
+  const arrive = useRef<{ from?: Played | null; back?: boolean }>({ from: null })
+  const [steps, setSteps] = useState({ done: 0, playing: false, arriving: false, settled: 0 })
 
   // What the listeners read: the latest values, so they are added once.
-  const latest = useRef({ index, screen, typed, slides, onEnd, menu })
-  latest.current = { index, screen, typed, slides, onEnd, menu }
+  const latest = useRef({ index, screen, typed, slides, onEnd, menu, plan })
+  latest.current = { index, screen, typed, slides, onEnd, menu, plan }
   const menuOpen = useRef(false)
   /** When the menu last closed or an Escape took back a typed number (an Escape then does not end the show). */
   const layerEscape = useRef(-Infinity)
@@ -87,58 +80,73 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     const { index: at, slides: count, onEnd: done } = latest.current
     done(Math.max(0, Math.min(at, count - 1)))
   }, [])
+  /** Shows slide `to` (`slides`: the end screen), which comes in from the one shown now. */
+  const turnTo = useCallback((to: number, { back = false, at = latest.current.plan?.slides.indexOf(to) ?? -1 } = {}) => {
+    const { index: now, slides: count } = latest.current
+    const shown = player.current?.shown
+    entered.current = performance.now()
+    place.current = at
+    // From the end screen a slide comes back as it was, without its transition.
+    arrive.current = now >= count ? { back } : { from: shown && shown.slide === now ? shown : null, back }
+    // The same slide again (a show of one slide that loops) starts anew.
+    if (to === now) player.current?.open(to, { from: arrive.current.from, still: latest.current.plan?.withoutAnimation })
+    setIndex(to)
+  }, [])
+  /** The slide after (`by` 1) or before (-1) the shown one in the show, with its place; undefined past either end. */
+  const beside = useCallback((by: 1 | -1): { to: number; at: number } | undefined => {
+    const { index: now, plan: show, slides: count } = latest.current
+    const order = show?.slides ?? []
+    if (now >= count) return by < 0 && order.length ? { to: order[order.length - 1], at: order.length - 1 } : undefined
+    if (order[place.current] === now) {
+      const at = place.current + by
+      return order[at] === undefined ? undefined : { to: order[at], at }
+    }
+    // Off the show's slides: the next one by number.
+    const at = by > 0 ? order.findIndex((slide) => slide > now) : order.reduce((last, slide, place) => (slide < now ? place : last), -1)
+    return at < 0 ? undefined : { to: order[at], at }
+  }, [])
   const go = useCallback((to: number) => {
     setScreen(null)
-    arriveBuilt.current = false
-    setIndex(Math.max(0, Math.min(to, latest.current.slides - 1)))
-  }, [])
-  /** Plays `step` of the shown slide from its start. */
-  const play = useCallback((step: number) => {
-    const now = built.current
-    built.current = { ...now, done: now.done.filter((d) => d !== step), playing: { step, since: performance.now() } }
-    redraw.current()
-  }, [])
-  /** Ends the step playing: it shows as played. */
-  const finish = useCallback(() => {
-    const now = built.current
-    if (!now.playing) return false
-    built.current = { ...now, done: [...now.done, now.playing.step], playing: null }
-    redraw.current()
-    return true
-  }, [])
-  const advance = useCallback(() => {
-    const { index: at, slides: count, screen: blank } = latest.current
-    if (blank) return setScreen(null)
-    if (at >= count) return end()
-    if (built.current.slide === at && finish()) return
-    const next = mainSteps(playback.current).find((step) => !built.current.done.includes(step))
-    if (built.current.slide === at && next !== undefined) return play(next)
+    turnTo(Math.max(0, Math.min(to, latest.current.slides - 1)))
+  }, [turnTo])
+  /** The show's first or last slide. */
+  const goToEnd = useCallback((last: boolean) => {
+    const order = latest.current.plan?.slides ?? []
+    const at = last ? order.length - 1 : 0
+    setScreen(null)
+    turnTo(order[at] ?? (last ? latest.current.slides - 1 : 0), { at })
+  }, [turnTo])
+  /** The slide is done with: the next one, the first again in a show that loops, or the end screen. */
+  const leave = useCallback(() => {
+    const { index: at, slides: count, plan: show } = latest.current
     const id = facts.slides[at]?.id
     if (options.rehearse && id) void run('transition.timing', { ids: [id], advanceAfter: Math.round(performance.now() - entered.current) })
-    entered.current = performance.now()
-    arriveBuilt.current = false
-    setIndex(at + 1)
-  }, [end, facts.slides, finish, options.rehearse, play, run])
-  const back = useCallback(() => {
-    const { index: at, screen: blank } = latest.current
+    const next = beside(1) ?? (show?.loop && show.slides.length ? { to: show.slides[0], at: 0 } : { to: count, at: -1 })
+    turnTo(next.to, { at: next.at })
+  }, [beside, facts.slides, options.rehearse, run, turnTo])
+  const advance = useCallback((by: 'click' | 'key' = 'key') => {
+    const { index: at, slides: count, screen: blank, plan: show } = latest.current
     if (blank) return setScreen(null)
-    const now = built.current
-    if (now.slide === at && at < latest.current.slides) {
-      // Back while a step plays shows the slide as before it; else the last played click's step goes.
-      if (now.playing) {
-        built.current = { ...now, playing: null }
-        return redraw.current()
-      }
-      const last = mainSteps(playback.current).filter((step) => step > 0 && now.done.includes(step)).pop()
-      if (last !== undefined) {
-        built.current = { ...now, done: now.done.filter((d) => d !== last) }
-        return redraw.current()
-      }
+    if (at >= count) return end()
+    const playing = player.current
+    if (playing && playing.shown.slide === at) {
+      if (playing.finish()) return
+      const next = playing.next()
+      if (next !== undefined) return playing.play(next)
+      const transition = playing.playback?.transition
+      const timed = show?.useTimings && transition?.advanceAfter != null
+      if (by === 'click' && (transition?.advanceOnClick === false || (show?.kind === 'kiosk' && timed))) return
     }
-    entered.current = performance.now()
-    arriveBuilt.current = true
-    setIndex(Math.max(0, at - 1))
-  }, [])
+    leave()
+  }, [end, leave])
+  const back = useCallback(() => {
+    const { index: at, screen: blank, slides: count } = latest.current
+    if (blank) return setScreen(null)
+    const playing = player.current
+    if (playing && playing.shown.slide === at && at < count && !playing.arriving && playing.undo()) return
+    const previous = beside(-1)
+    if (previous) turnTo(previous.to, { at: previous.at, back: true })
+  }, [beside, turnTo])
   const blank = useCallback((which: Exclude<Screen, null>) => setScreen((now) => (now === which ? null : which)), [])
 
   useEffect(() => {
@@ -168,98 +176,72 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
       return
     }
     void query<{ notes?: string }>('slide.inspect', { index, select: false }).then((slide) => { if (!stale) setNotes(slide?.notes ?? '') })
-    if (index + 1 < slides) void doc.invoke<Uint8Array>('renderSlide', index + 1, 480).then((rgba) => {
+    const next = beside(1)
+    if (next) void doc.invoke<Uint8Array>('renderSlide', next.to, 480).then((rgba) => {
       if (!stale && nextCanvas.current) {
         nextCanvas.current.width = 480; nextCanvas.current.height = rgba.length / 4 / 480
         nextCanvas.current.getContext('2d')?.putImageData(new ImageData(new Uint8ClampedArray(rgba), 480, rgba.length / 4 / 480), 0, 0)
       }
     })
     return () => { stale = true }
-  }, [doc, index, options.presenter, query, slides])
+  }, [beside, doc, index, options.presenter, plan, query, slides])
 
-  // The shown slide: its steps from the engine, then frames while a step plays. One frame is drawn
-  // at a time; a change while it is drawn draws again after it.
+  // What the show goes through; it starts on the first of these, or on the slide asked for.
   useEffect(() => {
-    if (index >= slides) return
     let stale = false
-    let busy = false
-    let again = false
-    let frame = 0
-    const full = Math.round(Math.min(window.screen.width, 3840) * Math.min(window.devicePixelRatio || 1, 2))
-    let small = full
-    const draw = () => {
+    void readShowPlan(doc, slides).then((show) => {
       if (stale) return
-      if (busy) {
-        again = true
-        return
+      if (!latest.current.plan) {
+        const first = from === 0 ? (show.slides[0] ?? 0) : from
+        place.current = show.slides.indexOf(first)
+        setIndex(first)
       }
-      const now = built.current
-      const step = now.playing ? playback.current?.steps[now.playing.step] : undefined
-      let time = now.playing ? performance.now() - now.playing.since : 0
-      if (now.playing && time >= (step?.length ?? 0)) {
-        built.current = { ...now, done: [...now.done, now.playing.step], playing: null }
-        time = 0
-      }
-      const shown = built.current
-      setSteps({ done: mainSteps(playback.current).filter((s) => s > 0 && shown.done.includes(s)).length, playing: shown.playing != null })
-      const width = shown.playing ? small : full
-      busy = true
-      const began = performance.now()
-      void doc
-        .invoke<Uint8Array>('renderSlidePlayed', index, width, new Uint32Array(shown.done), shown.playing ? shown.playing.step : -1, time)
-        .then((rgba) => {
-          busy = false
-          if (stale || !canvas.current) return
-          if (shown.playing && performance.now() - began > SLOW_FRAME_MS) small = Math.max(MIN_FRAME_WIDTH, Math.round(small * 0.7))
-          const height = Math.round(rgba.length / 4 / width)
-          const image = new ImageData(new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, rgba.byteLength), width, height)
-          // The canvas keeps the full size: a smaller frame is scaled up to it.
-          const fullHeight = Math.round((height * full) / width)
-          if (canvas.current.width !== full || canvas.current.height !== fullHeight) {
-            canvas.current.width = full
-            canvas.current.height = fullHeight
-          }
-          const context = canvas.current.getContext('2d')
-          if (width === full) context?.putImageData(image, 0, 0)
-          else {
-            const drawn = document.createElement('canvas')
-            drawn.width = width
-            drawn.height = height
-            drawn.getContext('2d')?.putImageData(image, 0, 0)
-            context?.drawImage(drawn, 0, 0, full, fullHeight)
-          }
-          if (again || built.current.playing) {
-            again = false
-            frame = window.requestAnimationFrame(draw)
-          }
-        })
-        .catch(() => {
-          busy = false
-        })
-    }
-    redraw.current = draw
-    playback.current = null
-    built.current = { slide: index, done: [], playing: null }
-    void doc
-      .invoke<string>('slidePlayback', index)
-      .then((json) => JSON.parse(json) as Playback)
-      .catch(() => null)
-      .then((steps) => {
-        if (stale) return
-        playback.current = steps
-        // Gone back to: built. Else the steps that start before any click play as it comes up.
-        const first = steps?.steps[0]
-        if (arriveBuilt.current) built.current = { slide: index, done: mainSteps(steps), playing: null }
-        else if (first && first.length > 0) built.current = { slide: index, done: [], playing: { step: 0, since: performance.now() } }
-        else built.current = { slide: index, done: [0], playing: null }
-        draw()
-      })
+      setPlan(show)
+    })
     return () => {
       stale = true
-      window.cancelAnimationFrame(frame)
-      redraw.current = () => undefined
     }
-  }, [doc, index, slides])
+  }, [doc, from, slides])
+
+  useEffect(() => {
+    const full = Math.round(Math.min(window.screen.width, 3840) * Math.min(window.devicePixelRatio || 1, 2))
+    const playing = new SlidePlayer(doc, () => canvas.current, full, () => {
+      const { done } = playing.shown
+      setSteps({
+        done: mainSteps(playing.playback).filter((step) => step > 0 && done.includes(step)).length,
+        playing: playing.playing != null,
+        arriving: playing.arriving,
+        settled: playing.moving ? 0 : playing.since,
+      })
+    })
+    player.current = playing
+    return () => {
+      playing.close()
+      player.current = null
+    }
+  }, [doc])
+  const ready = plan != null
+  useEffect(() => {
+    if (!ready || index >= slides) return
+    const { from: left, back: backwards } = arrive.current
+    // Opened again on the same slide (someone else added one), it does not come in again.
+    arrive.current = { back: backwards }
+    void player.current?.open(index, { from: left, back: backwards, built: backwards, still: latest.current.plan?.withoutAnimation })
+  }, [doc, index, ready, slides])
+
+  // A slide with a time of its own goes on by itself: its clicks' steps, then the next slide.
+  useEffect(() => {
+    const playing = player.current
+    const after = playing?.playback?.transition.advanceAfter
+    if (!playing || !steps.settled || screen || menu || options.rehearse || index >= slides || playing.shown.slide !== index) return
+    if (after == null || !latest.current.plan?.useTimings) return
+    const timer = window.setTimeout(() => {
+      const next = playing.next()
+      if (next !== undefined) playing.play(next)
+      else leave()
+    }, Math.max(0, playing.since + after - performance.now()))
+    return () => window.clearTimeout(timer)
+  }, [index, leave, menu, options.rehearse, screen, slides, steps])
 
   // A slide deleted by someone else while the show runs: the show stays inside the deck.
   useEffect(() => {
@@ -298,8 +280,8 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
       else if (key === 'Escape') end()
       else if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter', 'n', 'N'].includes(key)) advance()
       else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace', 'p', 'P'].includes(key)) back()
-      else if (key === 'Home') go(0)
-      else if (key === 'End') go(count - 1)
+      else if (key === 'Home') goToEnd(false)
+      else if (key === 'End') goToEnd(true)
       else if (key === 'b' || key === 'B' || key === '.') blank('black')
       else if (key === 'w' || key === 'W' || key === ',') blank('white')
       else if (key !== 'Tab') return
@@ -308,7 +290,7 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [advance, back, blank, end, go])
+  }, [advance, back, blank, end, go, goToEnd])
 
   // The wheel turns pages as in the editor (`useSlideWheel`): a mouse notch past 18 px, once per
   // 350 ms; a trackpad swipe once, after 60 px. It stops at the end screen: leaving takes a click or a key.
@@ -387,7 +369,7 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
   /** The step a click at the page point plays, when it is on a shape that triggers one. */
   const triggered = (x: number, y: number): number | undefined => {
     const box = canvas.current?.getBoundingClientRect()
-    const info = playback.current
+    const info = player.current?.playback
     if (!box || !info?.triggers.length || box.width <= 0 || index >= slides) return undefined
     // The slide is drawn into the canvas box keeping its proportions (object-fit: contain).
     const ratio = (canvas.current?.height || 1) / (canvas.current?.width || 1)
@@ -399,7 +381,7 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     const hit = [...info.triggers].reverse().find(({ frame: [fx, fy, fw, fh] }) => point.x >= fx && point.x <= fx + fw && point.y >= fy && point.y <= fy + fh)
     if (!hit) return undefined
     const own = info.steps.flatMap((step, at) => (step.trigger === hit.id ? [at] : []))
-    return own.find((step) => !built.current.done.includes(step)) ?? own[0]
+    return own.find((step) => !player.current?.shown.done.includes(step)) ?? own[0]
   }
   const onClick = (event: React.MouseEvent) => {
     if (event.button !== 0) return
@@ -407,19 +389,21 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
       swallowClick.current = false
       return
     }
-    const step = latest.current.screen || built.current.playing ? undefined : triggered(event.clientX, event.clientY)
-    if (step !== undefined) return play(step)
-    advance()
+    const step = latest.current.screen || player.current?.moving ? undefined : triggered(event.clientX, event.clientY)
+    if (step !== undefined) return player.current?.play(step)
+    advance('click')
   }
 
   const atEnd = index >= slides
+  // Nothing before the shown slide in the show.
+  const first = !atEnd && !plan?.slides.slice(0, place.current >= 0 ? place.current : undefined).some((slide) => place.current >= 0 || slide < index)
   const model: MenuModel = {
     bar: [],
     entries: [
-      { kind: 'item', id: 'next', label: t('show.next'), icon: ChevronRightIcon, shortcut: 'N', disabled: atEnd, run: advance },
-      { kind: 'item', id: 'previous', label: t('show.previous'), icon: ChevronLeftIcon, shortcut: 'P', disabled: index === 0 && !screen, run: back },
-      { kind: 'item', id: 'first', label: t('show.first'), shortcut: 'Home', run: () => go(0) },
-      { kind: 'item', id: 'last', label: t('show.last'), shortcut: 'End', run: () => go(slides - 1) },
+      { kind: 'item', id: 'next', label: t('show.next'), icon: ChevronRightIcon, shortcut: 'N', disabled: atEnd, run: () => advance() },
+      { kind: 'item', id: 'previous', label: t('show.previous'), icon: ChevronLeftIcon, shortcut: 'P', disabled: first && !screen, run: back },
+      { kind: 'item', id: 'first', label: t('show.first'), shortcut: 'Home', run: () => goToEnd(false) },
+      { kind: 'item', id: 'last', label: t('show.last'), shortcut: 'End', run: () => goToEnd(true) },
       { kind: 'separator' },
       {
         kind: 'submenu',
@@ -457,6 +441,7 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
       data-slide={atEnd ? 'end' : index}
       data-step={atEnd ? undefined : steps.done}
       data-playing={steps.playing || undefined}
+      data-arriving={steps.arriving || undefined}
       data-screen={screen ?? undefined}
       data-pointer={shown || menu ? 'shown' : 'hidden'}
       onClick={onClick}
@@ -467,7 +452,7 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     >
       <canvas ref={canvas} className="slides-show-slide" hidden={atEnd} />
       {atEnd ? <div className="slides-show-ended" data-testid="slides-show-ended">{t('show.ended')}</div> : null}
-      {options.presenter ? <aside className="slides-presenter"><h2>{t('nextSlide')}</h2><canvas ref={nextCanvas} hidden={index + 1 >= slides} /><h2>{t('speakerNotes')}</h2><p>{notes || t('noNotes')}</p></aside> : null}
+      {options.presenter ? <aside className="slides-presenter"><h2>{t('nextSlide')}</h2><canvas ref={nextCanvas} hidden={!beside(1)} /><h2>{t('speakerNotes')}</h2><p>{notes || t('noNotes')}</p></aside> : null}
       {screen ? <div className="slides-show-screen" data-testid="slides-show-screen" /> : null}
       {typed ? <div className="slides-show-typed" data-testid="slides-show-typed">{t('show.typed', { slide: typed })}</div> : null}
       <div
@@ -483,8 +468,8 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
         }}
       >
         <span>{atEnd ? t('show.endedShort') : t('slideOf', { slide: index + 1, slides })}</span>
-        <IconButton icon={ChevronLeftIcon} label={t('show.previous')} data-testid="slides-show-previous" onClick={back} disabled={index === 0 && !screen} />
-        <IconButton icon={ChevronRightIcon} label={t('show.next')} data-testid="slides-show-next" onClick={advance} />
+        <IconButton icon={ChevronLeftIcon} label={t('show.previous')} data-testid="slides-show-previous" onClick={back} disabled={first && !screen} />
+        <IconButton icon={ChevronRightIcon} label={t('show.next')} data-testid="slides-show-next" onClick={() => advance()} />
         <IconButton icon={XIcon} label={t('show.end')} data-testid="slides-show-end" onClick={end} />
       </div>
       {menu ? (

@@ -1667,6 +1667,24 @@ impl SlideFile {
         }
         self.next_id = m;
     }
+    /// The slides a show goes through, by index, in its order: the custom show or the range set up
+    /// for it (all the slides without one), less the hidden slides. A set-up that leaves none (a custom show
+    /// that is gone, a range past the end) is every slide that is not hidden, and a presentation
+    /// of hidden slides only shows them.
+    pub fn show_order(&self) -> Vec<usize> {
+        let shown = |i: &usize| self.slides.get(*i).is_some_and(|s| !s.hidden);
+        let custom = self.show.custom_show.as_ref().and_then(|name| self.custom_shows.iter().find(|c| c.name == *name));
+        let picked: Vec<usize> = match (custom, self.show.range) {
+            (Some(custom), _) => custom.slides.iter().filter_map(|id| self.slide_index(*id)).filter(shown).collect(),
+            (None, Some((first, last))) => (first.max(1) as usize - 1..(last as usize).min(self.slides.len())).filter(shown).collect(),
+            (None, None) => Vec::new(),
+        };
+        if !picked.is_empty() {
+            return picked;
+        }
+        let all: Vec<usize> = (0..self.slides.len()).filter(shown).collect();
+        if all.is_empty() { (0..self.slides.len()).collect() } else { all }
+    }
     pub fn slide_index(&self, id: SlideId) -> Option<usize> {
         self.slides.iter().position(|s| s.id == id)
     }

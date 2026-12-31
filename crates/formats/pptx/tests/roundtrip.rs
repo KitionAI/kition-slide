@@ -675,6 +675,52 @@ fn every_animation_effect_survives() {
     }
 }
 
+/// Each option of each effect is a subtype of its own in the file and reads back as written.
+#[test]
+fn every_animation_option_survives() {
+    let mut p = defaults::new_slide_file(None);
+    let sh = shape(&mut p, "Target", 100.0, 100.0, 100.0, 100.0);
+    let id = sh.id;
+    let mut s = p.slides[0].as_ref().clone();
+    s.shapes.push(sh);
+    for (effect, _, class, _, dur, options) in kition_slide_model::anim::ANIMATIONS {
+        for option in options.iter().filter(|_| *class != AnimClass::Path) {
+            s.animations.push(Animation {
+                shape: id,
+                class: *class,
+                effect: effect.to_string(),
+                option: option.to_string(),
+                duration_ms: (*dur).max(1),
+                amount: match (*effect, *option) {
+                    ("spin", "counterClockwise") => Some(-90.0),
+                    ("spin", _) => Some(90.0),
+                    ("growShrink", _) => Some(1.5),
+                    _ => None,
+                },
+                ..Default::default()
+            });
+        }
+    }
+    let fades = Animation { class: AnimClass::Emphasis, effect: "transparency".into(), amount: Some(0.3), ..Default::default() };
+    s.animations.push(Animation { shape: id, ..fades });
+    p.slides[0] = Arc::new(s);
+    let q = round(&p);
+    let (a, b) = (&p.slides[0].animations, &q.slides[0].animations);
+    assert_eq!(a.len(), b.len());
+    // Shape's figures are effects of their own in the file: its `boxIn` reads as Box's `in`.
+    let named = |a: &Animation| match a.effect.as_str() {
+        effect if effect.starts_with("shape") => format!("{:?} {}", a.class, a.option.to_lowercase()),
+        effect if ["box", "circle", "diamond", "plus"].contains(&effect.trim_end_matches("Out")) => {
+            format!("{:?} {}{}", a.class, effect.trim_end_matches("Out"), a.option)
+        }
+        // Clockwise and both ways are what a file that says nothing else means.
+        effect => format!("{:?} {effect} {} {:?}", a.class, a.option.replace("clockwise", "").replace("both", ""), a.amount),
+    };
+    for (x, y) in a.iter().zip(b.iter()) {
+        assert_eq!(named(x), named(y));
+    }
+}
+
 /// A Wheel's spokes are a number in the model and its subtype and filter in the file: each number
 /// reads back as written, and no spokes reads back as none.
 #[test]

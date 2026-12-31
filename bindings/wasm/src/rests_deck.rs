@@ -915,6 +915,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                 ("withoutNarration", "show.withoutNarration"),
                 ("withoutAnimation", "show.withoutAnimation"),
                 ("useTimings", "show.useTimings"),
+                ("showMediaControls", "show.showMediaControls"),
             ] {
                 if params.get(param).and_then(Value::as_bool).is_some() {
                     holds.read(ROOT, &[field]);
@@ -922,6 +923,10 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             }
             if params.get("range").is_some() {
                 holds.read(ROOT, &["show.range"]);
+            }
+            if let Some(show) = params.get("customShow") {
+                // Chosen by its name, which one of the custom shows must have.
+                holds.read(ROOT, if show.is_null() { &["show.customShow"] } else { &["show.customShow", "customShows"] });
             }
         }
         "show.customShow" => {

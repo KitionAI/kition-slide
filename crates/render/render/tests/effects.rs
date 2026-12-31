@@ -1,0 +1,208 @@
+//! Every animation effect, with each of its options, played on a shape: half way it differs from what
+//! was there before and from what is left after, and no two options look the same.
+
+use kition_slide_color::Rgba;
+use kition_slide_model::anim::{ANIMATIONS, AnimClass, AnimStart, Animation, TextBuild, has_spokes};
+use kition_slide_model::style::{Color, Fill, Line};
+use kition_slide_model::text::TextBody;
+use kition_slide_model::{Shape, ShapeId, ShapeKind, SlideFile, Xfrm};
+use kition_slide_render::{CueKind, Image, Moment, Playback, RenderOpts, render_slide_played};
+
+/// A slide with one shape, a blue block with a green outline and two lines of text.
+fn deck(animation: Animation) -> SlideFile {
+    let shape = Shape {
+        id: ShapeId(1),
+        xfrm: Some(Xfrm::new(330.0, 160.0, 300.0, 200.0)),
+        fill: Some(Fill::solid(Color::from(Rgba::rgb(40, 90, 200)))),
+        line: Some(Line::solid(Color::from(Rgba::rgb(30, 160, 60)), 6.0)),
+        text: Some(TextBody::plain("First line of it\nand the second")),
+        ..Default::default()
+    };
+    with(shape, animation)
+}
+
+fn with(shape: Shape, animation: Animation) -> SlideFile {
+    let mut p = SlideFile::default();
+    let s = std::sync::Arc::make_mut(&mut p.slides[0]);
+    s.shapes = vec![shape];
+    s.animations = vec![animation];
+    p
+}
+
+fn anim(class: AnimClass, effect: &str, option: &str) -> Animation {
+    Animation {
+        shape: ShapeId(1),
+        class,
+        effect: effect.into(),
+        option: option.into(),
+        start: AnimStart::OnClick,
+        duration_ms: 1000,
+        ..Default::default()
+    }
+}
+
+/// The slide before the click, `at` ms after it, and once it was played.
+fn drawn(p: &SlideFile, at: f64) -> [Image; 3] {
+    let playback = Playback::new(p, 0);
+    let opts = RenderOpts { scale: 0.25, ..Default::default() };
+    let draw = |moment: Moment| render_slide_played(p, 0, &playback, &moment, &opts);
+    [draw(Moment { done: &[0], playing: None }), draw(Moment { done: &[0], playing: Some((1, at)) }), draw(Moment { done: &[0, 1], playing: None })]
+}
+
+/// How many pixels of the two differ by more than a shade.
+fn apart(a: &Image, b: &Image) -> usize {
+    a.pixels.chunks(4).zip(b.pixels.chunks(4)).filter(|(a, b)| a.iter().zip(*b).any(|(a, b)| a.abs_diff(*b) > 6)).count()
+}
+
+#[test]
+fn every_effect_shows_half_way_and_none_is_another() {
+    let mut wrong = Vec::new();
+    for (effect, _, class, _, default_ms, options) in ANIMATIONS {
+        if *class == AnimClass::Media || *default_ms == 0 {
+            continue;
+        }
+        let options: &[&str] = if options.is_empty() { &[""] } else { options };
+        let mut halves: Vec<(&str, Image)> = Vec::new();
+        for option in options {
+            // Not at the half itself: what goes there and back is where it was.
+            let [before, half, after] = drawn(&deck(anim(*class, effect, option)), 420.0);
+            let (first, last) = (apart(&before, &half), apart(&half, &after));
+            if first < 20 || last < 20 {
+                wrong.push(format!("{effect} {option}: {first} pixels from before, {last} from after"));
+            }
+            for (other, image) in &halves {
+                if apart(image, &half) < 20 {
+                    wrong.push(format!("{effect}: {option} looks like {other}"));
+                }
+            }
+            halves.push((option, half));
+        }
+        if has_spokes(effect) {
+            let spokes = |n| drawn(&deck(Animation { spokes: Some(n), ..anim(*class, effect, "") }), 420.0);
+            if apart(&spokes(1)[1], &spokes(4)[1]) < 20 {
+                wrong.push(format!("{effect}: its spokes make no difference"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn an_entrance_ends_as_the_slide_is_and_an_exit_starts_so() {
+    for (effect, _, class, ..) in ANIMATIONS.iter().filter(|a| matches!(a.2, AnimClass::Entrance | AnimClass::Exit)) {
+        let p = deck(anim(*class, effect, ""));
+        let mut plain = p.clone();
+        std::sync::Arc::make_mut(&mut plain.slides[0]).animations.clear();
+        let still = &drawn(&plain, 0.0)[0];
+        // A moment from its start and from its end nothing jumps.
+        let [before, early, _] = drawn(&p, 1.0);
+        let [_, late, after] = drawn(&p, 999.0);
+        let (shown, near) = if *class == AnimClass::Entrance { (&after, &late) } else { (&before, &early) };
+        assert_eq!(apart(shown, still), 0, "{effect}: the shape whole");
+        assert!(apart(near, still) < 700, "{effect}: {} pixels off a moment from whole", apart(near, still));
+    }
+}
+
+#[test]
+fn words_and_letters_come_one_after_another() {
+    for (build, count) in [(TextBuild::ByWord, 7), (TextBuild::ByLetter, 25)] {
+        for (effect, class) in
+            [("fade", AnimClass::Entrance), ("wipe", AnimClass::Entrance), ("fly", AnimClass::Entrance), ("zoomOut", AnimClass::Exit)]
+        {
+            let p = deck(Animation { text_build: build, ..anim(class, effect, "") });
+            let playback = Playback::new(&p, 0);
+            // Each a tenth of the effect after the one before it.
+            assert_eq!(playback.steps()[1].length_ms, 1000.0 + 100.0 * f64::from(count - 1), "{effect}");
+            let state = |ms| playback.states(&Moment { done: &[0], playing: Some((1, ms)) }).remove(&ShapeId(1)).and_then(|s| s.units);
+            let units = state(250.0).map(|u| u.states).unwrap_or_default();
+            assert_eq!(units.len(), count as usize, "{effect}");
+            assert!(units[0] != units[1] && units[1] != units[2], "{effect}: {units:?}");
+            let waiting = units[3].visible && units[3].opacity == 1.0;
+            assert_eq!(waiting, class == AnimClass::Exit, "{effect}: the fourth has not begun");
+            let ends = playback.states(&Moment { done: &[0, 1], playing: None });
+            assert!(ends[&ShapeId(1)].units.is_none(), "{effect}: played, it is one shape again");
+            let [before, half, after] = drawn(&p, 420.0);
+            assert!(apart(&before, &half) > 20 && apart(&half, &after) > 20, "{effect}");
+        }
+    }
+    // Along a path the shape leads and its letters follow, all there at the end.
+    let p = deck(Animation { text_build: TextBuild::ByLetter, ..anim(AnimClass::Path, "lines", "right") });
+    let playback = Playback::new(&p, 0);
+    let length = playback.steps()[1].length_ms;
+    let state = |ms| playback.states(&Moment { done: &[0], playing: Some((1, ms)) }).remove(&ShapeId(1)).unwrap_or_default();
+    let half = state(500.0);
+    let offsets: Vec<f64> = half.units.map(|u| u.states.iter().map(|s| half.offset.x + s.offset.x).collect()).unwrap_or_default();
+    assert!((half.offset.x - 120.0).abs() < 0.5 && offsets.windows(2).all(|w| w[0] >= w[1]) && offsets[24] == 0.0, "{offsets:?}");
+    let last = state(length - 0.001);
+    assert!((last.offset.x - 240.0).abs() < 0.5 && last.units.is_some_and(|u| u.states.iter().all(|s| s.offset.x.abs() < 0.01)));
+    // What an emphasis made of each letter stays.
+    let p = deck(Animation { text_build: TextBuild::ByLetter, ..anim(AnimClass::Emphasis, "growShrink", "") });
+    let ended = Playback::new(&p, 0).states(&Moment { done: &[0, 1], playing: None }).remove(&ShapeId(1)).unwrap_or_default();
+    assert!(ended.scale == (1.0, 1.0) && ended.units.is_some_and(|u| u.states.iter().all(|s| s.scale == (1.5, 1.5))));
+    // Letters that show at once are typed.
+    let p = deck(Animation { text_build: TextBuild::ByLetter, duration_ms: 0, ..anim(AnimClass::Entrance, "appear", "") });
+    assert_eq!(Playback::new(&p, 0).steps()[1].length_ms, 1200.0);
+}
+
+#[test]
+fn a_spin_turns_the_way_its_option_says() {
+    for (option, amount, end) in
+        [("clockwise", Some(360.0), 360.0), ("counterClockwise", Some(360.0), -360.0), ("counterClockwise", None, -360.0), ("", Some(-90.0), -90.0)]
+    {
+        let p = deck(Animation { amount, ..anim(AnimClass::Emphasis, "spin", option) });
+        let states = Playback::new(&p, 0).states(&Moment { done: &[0, 1], playing: None });
+        assert_eq!(states[&ShapeId(1)].rotate, end, "{option} {amount:?}");
+    }
+}
+
+#[test]
+fn it_repeats_until_the_next_click_and_rewinds() {
+    let spin = Animation { repeat: u32::MAX, ..anim(AnimClass::Emphasis, "spin", "") };
+    let p = deck(spin.clone());
+    let playback = Playback::new(&p, 0);
+    assert!(playback.steps()[1].loops);
+    assert_eq!(playback.steps()[1].length_ms, 1000.0);
+    let turned = |ms| playback.states(&Moment { done: &[0], playing: Some((1, ms)) })[&ShapeId(1)].rotate;
+    assert!((turned(250.0) - 90.0).abs() < 1e-6);
+    assert!((turned(60_250.0) - 90.0).abs() < 1e-6, "a minute on it still turns: {}", turned(60_250.0));
+    let p = deck(Animation { rewind: true, ..anim(AnimClass::Emphasis, "growShrink", "") });
+    let playback = Playback::new(&p, 0);
+    assert!(!playback.steps()[1].loops);
+    assert!(playback.states(&Moment { done: &[0], playing: Some((1, 900.0)) })[&ShapeId(1)].scale.0 > 1.4);
+    assert_eq!(playback.states(&Moment { done: &[0, 1], playing: None })[&ShapeId(1)].scale, (1.0, 1.0));
+    let [before, _, after] = drawn(&deck(Animation { rewind: true, ..anim(AnimClass::Entrance, "fade", "") }), 0.0);
+    assert_eq!(apart(&before, &after), 0, "an entrance rewound is as before it");
+}
+
+#[test]
+fn a_group_and_a_picture_turn_grey() {
+    let child = Shape {
+        id: ShapeId(2),
+        xfrm: Some(Xfrm::new(0.0, 0.0, 100.0, 100.0)),
+        fill: Some(Fill::solid(Color::from(Rgba::rgb(220, 20, 20)))),
+        ..Default::default()
+    };
+    let group = Shape {
+        id: ShapeId(1),
+        xfrm: Some(Xfrm::new(200.0, 100.0, 400.0, 300.0)),
+        kind: ShapeKind::Group { children: vec![child], child: Xfrm::new(0.0, 0.0, 100.0, 100.0) },
+        ..Default::default()
+    };
+    for effect in ["desaturate", "darken", "lighten"] {
+        let [before, half, after] = drawn(&with(group.clone(), anim(AnimClass::Emphasis, effect, "")), 500.0);
+        let at = |image: &Image| image.pixel(100, 60);
+        let (a, b, c) = (at(&before), at(&half), at(&after));
+        assert!(a != b && b != c, "{effect}: {a:?} {b:?} {c:?}");
+        assert_eq!(before.pixel(10, 10), after.pixel(10, 10), "{effect}: the slide around it stays");
+    }
+}
+
+#[test]
+fn the_steps_say_what_media_does() {
+    for (effect, kind) in [("play", CueKind::Play(ShapeId(1))), ("pause", CueKind::Pause(ShapeId(1))), ("stop", CueKind::Stop(ShapeId(1)))] {
+        let p = deck(Animation { delay_ms: 300, duration_ms: 0, ..anim(AnimClass::Media, effect, "") });
+        let playback = Playback::new(&p, 0);
+        let cues: Vec<_> = playback.cues().iter().map(|c| (c.step, c.at_ms, c.kind)).collect();
+        assert_eq!(cues, vec![(1, 300.0, kind)]);
+    }
+}

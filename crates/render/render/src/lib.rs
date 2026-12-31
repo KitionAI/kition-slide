@@ -18,13 +18,17 @@ mod morph_text;
 mod paint;
 mod placed;
 mod playback;
+mod reveal;
 mod shape_glow;
+mod state;
 mod stroke;
 mod stroke_align;
 mod table;
 mod text_effects;
 mod text_fill;
 mod text_gradient;
+mod text_state;
+mod transition;
 mod warp_text;
 
 #[cfg(test)]
@@ -50,8 +54,14 @@ pub use images::{average_color, decode as decode_image, decoded, gif_frame};
 pub use morph_path::PathMorph;
 pub use morph_text::TextMorph;
 pub use placed::{Placed, PlacedLink, PlacedText, lay_out_notes, lay_out_text, place_slide, shown_paragraph, shown_title};
-pub use playback::{Moment, Playback, Step};
+pub use playback::{Cue, CueKind, Moment, Playback, Step};
+pub use reveal::{Reveal, Uncover};
+pub use state::{ParaState, Recolor, ShapeState, Units, Wash};
 pub use table::{cell_body as table_cell_body, cell_rects as table_cell_rects, cell_shape as table_cell_shape, row_heights as table_row_heights};
+pub use transition::{
+    Layer, SlideParts, Source, TransitionStills, morph_pairs, picked_transition, render_morph, transition_layers, transition_mesh,
+    transition_moves_parts,
+};
 
 /// Largest pixmap side we render (vello_cpu uses u16 sizes).
 pub const MAX_SIDE: u32 = 16_000;
@@ -117,44 +127,6 @@ impl Image {
         let a = p.get(3).copied().unwrap_or(0) as u32;
         let un = |c: u8| (c as u32 * 255 + a / 2).checked_div(a).map(|v| v.min(255) as u8).unwrap_or(0);
         [un(p[0]), un(p[1]), un(p[2]), a as u8]
-    }
-}
-
-/// Animation state of one shape during a slide show or preview.
-#[derive(Clone, Debug)]
-pub struct ShapeState {
-    pub visible: bool,
-    pub opacity: f64,
-    /// Applied in slide space around the shape's centre: translation (pt), scale, rotation (deg).
-    pub offset: Vec2,
-    pub scale: (f64, f64),
-    pub rotate: f64,
-    /// Reveal clip in shape-local unit space (0..1): l, t, r, b.
-    pub clip: Option<[f64; 4]>,
-    /// Colour override for emphasis effects (fill).
-    pub tint: Option<Rgba>,
-    /// Per-paragraph states of by-paragraph text builds (paragraph index, state).
-    pub paras: Vec<(usize, ParaState)>,
-}
-
-impl Default for ShapeState {
-    fn default() -> Self {
-        ShapeState { visible: true, opacity: 1.0, offset: Vec2::ZERO, scale: (1.0, 1.0), rotate: 0.0, clip: None, tint: None, paras: vec![] }
-    }
-}
-
-/// Animation state of one paragraph, relative to its shape.
-#[derive(Clone, Copy, Debug)]
-pub struct ParaState {
-    pub visible: bool,
-    pub opacity: f64,
-    /// Translation in shape-local points.
-    pub offset: Vec2,
-}
-
-impl Default for ParaState {
-    fn default() -> Self {
-        ParaState { visible: true, opacity: 1.0, offset: Vec2::ZERO }
     }
 }
 
@@ -352,6 +324,29 @@ pub fn render_slide_played(pres: &SlideFile, index: usize, playback: &Playback, 
     let states = playback.states(moment);
     let state = |id: ShapeId| states.get(&id).cloned().unwrap_or_default();
     render_slide(pres, index, &RenderOpts { state: Some(&state), ..opts.clone() })
+}
+
+/// One half of a slide's picture ([`render_slide_part`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SlidePart {
+    /// The background with the master's and layout's graphics.
+    Backdrop,
+    /// The slide's own shapes, on nothing.
+    Content,
+}
+
+/// Draws one half of slide `index`; the two over each other are what [`render_slide`] draws.
+pub fn render_slide_part(pres: &SlideFile, index: usize, part: SlidePart, opts: &RenderOpts) -> Image {
+    let Some(slide) = pres.slides.get(index) else { return Image::default() };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| RENDERER.with(|r| r.borrow_mut().slide_part(pres, slide, index, part, opts)))) {
+        Ok(img) => img,
+        Err(_) => {
+            log::error!("rendering a part of slide {index} panicked; it is left out");
+            RENDERER.with(|r| *r.borrow_mut() = Renderer::default());
+            let (w, h) = output_size(pres, opts);
+            Image { width: w as u32, height: h as u32, pixels: vec![0; w as usize * h as usize * 4] }
+        }
+    }
 }
 
 /// Draws only the shapes `only` of slide `index` (top-level ones, in the slide's order, with no
@@ -667,6 +662,23 @@ impl Renderer {
         self.finish(ctx, w, h)
     }
 
+    fn slide_part(&mut self, pres: &SlideFile, slide: &Slide, index: usize, part: SlidePart, opts: &RenderOpts) -> Image {
+        self.skipped_effects.clear();
+        let (mut ctx, w, h, view) = Self::canvas(pres, opts, needs_filters(pres, slide));
+        let f = Frame { pres, opts, fields: Self::fields(pres, index, opts), slide: Some(slide) };
+        if let Some(rctx) = Ctx::for_slide(pres, slide) {
+            match part {
+                SlidePart::Backdrop => self.backdrop(&mut ctx, &f, &rctx, slide, view),
+                SlidePart::Content => {
+                    for s in &slide.shapes {
+                        self.shape(&mut ctx, &f, &rctx, s, view, 0);
+                    }
+                }
+            }
+        }
+        self.finish(ctx, w, h)
+    }
+
     fn slide_shapes(&mut self, pres: &SlideFile, slide: &Slide, index: usize, only: &[ShapeId], opts: &RenderOpts) -> Image {
         self.skipped_effects.clear();
         let (mut ctx, w, h, view) = Self::canvas(pres, opts, needs_filters(pres, slide));
@@ -813,11 +825,17 @@ impl Renderer {
                 animated = m * x.affine().inverse();
             }
         }
-        let layered = st.opacity < 0.999 || st.clip.is_some();
+        let layered = st.opacity < 0.999 || st.clip.is_some() || st.reveal.is_some() || st.wash.is_some();
         if layered {
             ctx.set_transform(m);
-            let clip = st.clip.map(|[l, t, r, b]| Rect::new(l * x.width, t * x.height, r * x.width, b * x.height).to_path(0.1));
+            let clip = match (st.reveal, st.clip) {
+                (Some(reveal), _) => Some(reveal.path(x.width, x.height)),
+                (None, Some(part)) => Some(reveal::clip_path(part, x.width, x.height)),
+                (None, None) => None,
+            };
+            ctx.set_fill_rule(peniko::Fill::EvenOdd);
             ctx.push_layer(clip.as_ref(), None, Some(st.opacity.clamp(0.0, 1.0) as f32), None, None);
+            ctx.set_fill_rule(peniko::Fill::NonZero);
         }
         match &s.kind {
             ShapeKind::Group { children, child } => {
@@ -838,6 +856,19 @@ impl Renderer {
                 }
             }
             _ => self.geometry_shape(ctx, f, rctx, s, m, x.width, x.height, &st),
+        }
+        if let Some((wash, by)) = st.wash {
+            // Over what the shape drew, and only there.
+            let (mix, colour) = match wash {
+                Wash::Grey => (peniko::Mix::Saturation, peniko::Color::from_rgba8(128, 128, 128, 255)),
+                Wash::Black => (peniko::Mix::Normal, peniko::Color::from_rgba8(0, 0, 0, 255)),
+                Wash::White => (peniko::Mix::Normal, peniko::Color::from_rgba8(255, 255, 255, 255)),
+            };
+            ctx.set_transform(Affine::IDENTITY);
+            ctx.push_layer(None, Some(peniko::BlendMode::new(mix, peniko::Compose::SrcAtop)), Some(by.clamp(0.0, 1.0) as f32), None, None);
+            ctx.set_paint(colour);
+            ctx.fill_rect(&Rect::new(0.0, 0.0, f64::from(ctx.width()), f64::from(ctx.height())));
+            ctx.pop_layer();
         }
         if layered {
             ctx.pop_layer();
@@ -885,7 +916,18 @@ impl Renderer {
         let outline = geo.outline();
         // Placeholders in the editor: dashed outline and prompt, nothing else when empty.
         let empty_ph = s.ph.is_some() && s.text.as_ref().is_none_or(TextBody::is_empty) && !is_pic && !matches!(s.kind, ShapeKind::Media(_));
-        let fill = if let Some(t) = st.tint { Some(Fill::solid(kition_slide_model::Color::from(t))) } else { fill };
+        let fill = match st.fill {
+            Some(change) => change.fill(rctx, fill, fill_ph),
+            None => fill,
+        };
+        let line = match st.line {
+            Some(change) if line.fill.as_ref().is_some_and(|f| !f.is_none()) => Line { fill: change.fill(rctx, line.fill.clone(), line_ph), ..line },
+            _ => line,
+        };
+        let faded = st.body < 0.999;
+        if faded {
+            ctx.push_opacity_layer(st.body.clamp(0.0, 1.0) as f32);
+        }
         // Effects below the shape.
         if let Some(e) = &effects {
             // A shape without a fill casts its shadow and glow from its outline only.
@@ -1048,6 +1090,9 @@ impl Renderer {
             ctx.pop_layer();
             ctx.pop_layer();
         }
+        if faded {
+            ctx.pop_layer();
+        }
         // Text (or the placeholder prompt in the editor).
         let skip_text = f.opts.skip_text == Some(s.id);
         // While editing, a smart graphic node's empty paragraphs show their prompts as its text would.
@@ -1092,6 +1137,7 @@ impl Renderer {
                             &warp.preset,
                             &warp.adjust.iter().map(|(k, v)| (k.clone(), *v)).collect::<Vec<_>>(),
                         ),
+                        None if text_state::plays(st) => text_state::draw(ctx, rctx, &l, tr, m, st),
                         None => draw_layout_with_context(ctx, rctx, &l, tr, m, &st.paras),
                     }
                 }
@@ -1707,7 +1753,7 @@ pub fn draw_layout(ctx: &mut RenderContext, l: &kition_slide_text::TextLayout, t
 
 /// Draw a laid-out text block with per-paragraph animation states.
 pub fn draw_layout_with(ctx: &mut RenderContext, l: &kition_slide_text::TextLayout, tr: Rect, m: Affine, paras: &[(usize, ParaState)]) {
-    draw_layout_inner(ctx, None, l, tr, m, paras);
+    draw_layout_at(ctx, None, l, text_transform(m, tr, l.rotation), paras);
 }
 
 /// Draw text with its document resources, including picture and pattern fills.
@@ -1720,19 +1766,18 @@ pub fn draw_layout_with_context(
     m: Affine,
     paras: &[(usize, ParaState)],
 ) {
-    draw_layout_inner(ctx, Some(rctx), l, tr, m, paras);
+    draw_layout_at(ctx, Some(rctx), l, text_transform(m, tr, l.rotation), paras);
 }
 
-fn draw_layout_inner(
+/// Draws a laid-out text block whose coordinates `m` maps.
+pub(crate) fn draw_layout_at(
     ctx: &mut RenderContext,
     rctx: Option<&Ctx>,
     l: &kition_slide_text::TextLayout,
-    tr: Rect,
     m: Affine,
     paras: &[(usize, ParaState)],
 ) {
     let para = |i: usize| paras.iter().find(|(p, _)| *p == i).map(|(_, s)| *s).unwrap_or_default();
-    let m = text_transform(m, tr, l.rotation);
     let deco = |ctx: &mut RenderContext, d: &kition_slide_text::Deco| {
         let ps = para(d.para);
         if !ps.visible || ps.opacity <= 0.001 {

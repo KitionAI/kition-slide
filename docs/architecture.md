@@ -263,9 +263,13 @@ when the slide changes, a second after the zoom rests, when the page goes away a
 
 The renderer draws a slide to an RGBA pixmap on the CPU. The web editor shows the slide being
 edited in `@kition/base/editor`'s document canvas (`web/src/SlideCanvas.tsx`) and runs the slide show itself
-in `web/src/SlideShow.tsx`, drawing `kition-slide-kit`'s `renderSlide` images into canvases; the
-show plays no transitions or animations yet (`pnpm --dir web test:flow` covers starting and ending
-it). The engine holds no runtime show or transition-playback state. PDF export renders each slide at print
+in `web/src/SlideShow.tsx`. The show asks the engine what it goes through (`showPlan`) and what a
+slide plays (`slidePlayback`: its transition, its animation steps and triggers); `web/src/slidePlayer.ts`
+keeps the clock and draws the frames. An animation's frame is the slide drawn with each shape in its
+state at that moment (`playback.rs`, `renderSlidePlayed`). A transition's frame is a list of
+textured quads (`transition/`): the browser draws them with WebGL from pictures of the two slides,
+and the engine composes the same quads on the CPU for the MP4 and where there is no WebGL. The engine
+holds no runtime show or playback state. PDF export renders each slide at print
 resolution and overlays an invisible real-text layer with embedded font subsets.
 
 MP4 export builds a temporary timeline from slide timings, main animation steps and embedded
@@ -274,9 +278,9 @@ renders stereo audio at 48 kHz against the same frame boundaries. The SDK's
 `kition-media-assembly` encodes H.264 and optional AAC into one MP4 as frames arrive.
 The editor and the export tool call `file.export` with the same options.
 
-The movie draws fades, pushes, wipes, covers, reveals, splits, blinds, checkerboards,
-clock and shape masks, flashes, random bars and dissolves. Other effects use a cross-fade.
-Object-click triggers require input and do not run in the movie.
+The movie draws every transition and animation as the show does. An animation repeated until the next
+click repeats once, or on to the slide's end where no click follows. Object-click triggers require
+input and do not run in the movie.
 
 ## File I/O
 

@@ -1,0 +1,23 @@
+format: 1
+id: slide.show.animations/repeat-and-rewind
+feature: slide.show.animations
+intent: >-
+  An animation repeated until the next click goes on after its step's time and says so; one that
+  rewinds leaves the object as it was before it, once it has played.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/render/render/tests/effects.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      test: effects
+      filter: it_repeats_until_the_next_click_and_rewinds
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 120

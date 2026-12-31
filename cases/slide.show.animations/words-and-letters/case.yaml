@@ -1,0 +1,24 @@
+format: 1
+id: slide.show.animations/words-and-letters
+feature: slide.show.animations
+intent: >-
+  A text built by word or by letter plays its effect on each word or letter in turn, a tenth of the
+  effect's time after the one before it; the shape around it comes with the first and goes with the
+  last, and leads along a motion path. What an emphasis made of each letter stays.
+layer: gate
+source:
+  kind: synthetic
+  from: crates/render/render/tests/effects.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      test: effects
+      filter: words_and_letters_come_one_after_another
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 120

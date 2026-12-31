@@ -61,7 +61,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Set Up Slide Show…",
             ["Slide Show", "Set Up"],
             None,
-            "{kind?: speaker|browsed|kiosk, loop?: bool, withoutNarration?: bool, withoutAnimation?: bool, useTimings?: bool, range?: {first, last} (slide numbers from 1) | null (every slide)} → the show settings as stored",
+            "{kind?: speaker|browsed|kiosk, loop?: bool, withoutNarration?: bool, withoutAnimation?: bool, useTimings?: bool, showMediaControls?: bool, range?: {first, last} (slide numbers from 1) | null (every slide), customShow?: a custom show's name | null} → the show settings as stored",
             has_doc,
             setup
         ),
@@ -1304,6 +1304,19 @@ fn setup(s: &mut Session, p: &Value) -> Result<Value> {
         }
         if let Some(v) = bool_param(p, "useTimings") {
             sh.use_timings = v;
+        }
+        if let Some(v) = bool_param(p, "showMediaControls") {
+            sh.show_media_controls = v;
+        }
+        match p.get("customShow") {
+            Some(Value::Null) => sh.custom_show = None,
+            Some(name) => {
+                let known = name.as_str().filter(|name| doc.custom_shows.iter().any(|c| c.name == *name));
+                let name = known
+                    .ok_or_else(|| bad("show.setup", format!("`customShow` is {name}: the name of a custom show show.customShow made, or null")))?;
+                sh.custom_show = Some(name.to_string());
+            }
+            None => {}
         }
         match p.get("range") {
             Some(Value::Null) => sh.range = None,

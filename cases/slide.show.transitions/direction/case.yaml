@@ -1,0 +1,20 @@
+format: 1
+id: slide.show.transitions/direction
+feature: slide.show.transitions
+intent: "A transition's option says where things move: each direction, in or out, across or down, shows the new slide on that side first."
+layer: gate
+source:
+  kind: synthetic
+  from: crates/render/render/src/transition/tests.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      filter: a_direction_is_where_things_move
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 120

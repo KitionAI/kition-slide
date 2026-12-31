@@ -273,7 +273,7 @@ const SUBTYPES: &[(&str, &[(&str, u32)])] = &[
     ("peek", DIR4),
     ("wipe", DIR4),
     ("wipeOut", DIR4),
-    ("strips", &[("upLeft", 9), ("upRight", 3), ("downLeft", 12), ("downRight", 6)]),
+    ("strips", CORNERS),
     ("split", SPLIT),
     ("splitOut", SPLIT),
     ("zoom", INOUT),
@@ -286,7 +286,7 @@ const SUBTYPES: &[(&str, &[(&str, u32)])] = &[
     ("blinds", HV),
     ("swivel", HV),
     ("swivelOut", HV),
-    ("checkerboard", &[("across", 10), ("down", 5)]),
+    ("checkerboard", ACROSS_DOWN),
     ("float", &[("up", 0), ("down", 4)]),
     ("floatOut", &[("up", 0), ("down", 4)]),
     (
@@ -294,6 +294,15 @@ const SUBTYPES: &[(&str, &[(&str, u32)])] = &[
         &[("circleIn", 16), ("circleOut", 32), ("boxIn", 16), ("boxOut", 32), ("diamondIn", 16), ("diamondOut", 32), ("plusIn", 16), ("plusOut", 32)],
     ),
     ("shapeOut", INOUT_SHAPE),
+    ("plus", INOUT),
+    ("plusOut", INOUT),
+    ("boxOut", INOUT),
+    ("circleOut", INOUT),
+    ("diamondOut", INOUT),
+    ("blindsOut", HV),
+    ("checkerboardOut", ACROSS_DOWN),
+    ("peekOut", DIR4),
+    ("stripsOut", CORNERS),
     ("lines", &[("down", 4), ("up", 1), ("right", 2), ("left", 8)]),
     ("arcs", &[("down", 4), ("up", 1), ("right", 2), ("left", 8)]),
     ("turns", &[("down", 4), ("up", 1), ("right", 2), ("left", 8)]),
@@ -304,6 +313,8 @@ const DIR4: &[(&str, u32)] = &[("bottom", 4), ("left", 8), ("top", 1), ("right",
 const SPLIT: &[(&str, u32)] = &[("horizontalIn", 21), ("horizontalOut", 42), ("verticalIn", 26), ("verticalOut", 37)];
 const INOUT: &[(&str, u32)] = &[("in", 16), ("out", 32)];
 const INOUT_SHAPE: &[(&str, u32)] = &[("circleIn", 16), ("circleOut", 32)];
+const ACROSS_DOWN: &[(&str, u32)] = &[("across", 10), ("down", 5)];
+const CORNERS: &[(&str, u32)] = &[("upLeft", 9), ("upRight", 3), ("downLeft", 12), ("downRight", 6)];
 const HV: &[(&str, u32)] = &[("horizontal", 10), ("vertical", 5)];
 
 pub fn option_from_subtype(effect: &str, sub: u32) -> String {
@@ -332,6 +343,15 @@ pub fn fallback_effect(class: AnimClass) -> &'static str {
 
 /// The preset id to write for an animation.
 pub fn preset_for(a: &kition_slide_model::Animation) -> u32 {
+    // Shape is the gallery's one name for four presets of the file: the circle's is its own number.
+    if a.effect == "shape" {
+        match a.option.trim_end_matches("In").trim_end_matches("Out") {
+            "box" => return 4,
+            "diamond" => return 8,
+            "plus" => return 13,
+            _ => {}
+        }
+    }
     if let Some(p) = a.preset_id {
         let consistent = match effect_for_preset(a.class, p) {
             Some(e) => e == a.effect,

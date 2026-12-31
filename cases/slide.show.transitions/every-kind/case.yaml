@@ -1,0 +1,20 @@
+format: 1
+id: slide.show.transitions/every-kind
+feature: slide.show.transitions
+intent: "Every transition with every option starts on the old slide, ends on the new one, and is neither at the moments between."
+layer: gate
+source:
+  kind: synthetic
+  from: crates/render/render/src/transition/tests.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      filter: every_transition_starts_on_the_old_slide_ends_on_the_new_and_is_neither_between
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 120

@@ -321,7 +321,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | --- | --- | --- | --- | --- |
 | `shape` | string |  | required | The animated shape, by its object id. |
 | `category` | one of `entrance`, `emphasis`, `exit`, `path`, `media` |  | required |  |
-| `effect` | one of `appear`, `fade`, `fly`, `float`, `split`, `wipe`, `shape`, `wheel`, `randomBars`, `grow`, `zoom`, `swivel` and 52 more |  | required | The effect (`animation.list`). |
+| `effect` | one of `appear`, `fade`, `fly`, `float`, `split`, `wipe`, `shape`, `wheel`, `randomBars`, `grow`, `zoom`, `swivel` and 66 more |  | required | The effect (`animation.list`). |
 | `option` | string |  | required | The effect's option, a word from the effect's list (`animation.list`), such as a direction (`left`, `bottomRight`). |
 | `start` | one of `onClick`, `withPrevious`, `afterPrevious` |  | required |  |
 | `duration` | integer (≥ 0, ≤ 4294967295, multiple of 1) | milliseconds | required |  |

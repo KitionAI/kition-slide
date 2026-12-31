@@ -1,0 +1,315 @@
+import type { KitEngine } from '@kition/base/editor'
+import { transitionPainter, type Pictures, type SourceName } from './transitionPainter'
+
+/** The transition a slide comes in with; `duration` and `advanceAfter` in milliseconds, `parts`: it moves the contents over the backdrops. */
+export type Transition = { kind: string; option: string; duration: number; parts: boolean; advanceOnClick: boolean; advanceAfter: number | null; sound: number | null }
+
+/** A slide's animation steps and transition (the engine's `slidePlayback`). */
+export type Playback = {
+  size: [number, number]
+  /** `loops`: something in it repeats until the next click, after its `length` too. */
+  steps: { trigger: number | null; length: number; loops: boolean }[]
+  triggers: { id: number; frame: [number, number, number, number] }[]
+  transition: Transition
+}
+
+/** A slide with the animation steps it has played. */
+export type Played = { slide: number; done: number[] }
+
+/** The steps of the slide's own sequence (not a trigger's), from 0. */
+export const mainSteps = (playback: Playback | null) => (playback?.steps ?? []).flatMap((step, at) => (step.trigger == null ? [at] : []))
+
+/** A frame drawn slower than this draws the next ones smaller while something plays. */
+const SLOW_FRAME_MS = 45
+/** The narrowest frame drawn while something plays. */
+const MIN_FRAME_WIDTH = 640
+/** The widest pictures a transition moves. */
+const MAX_TRANSITION_WIDTH = 2560
+
+/** A transition under way: from one slide to another, or `back` to the slide before, the way it came. */
+type Coming = { from: Played | null; to: Played; back: boolean; transition: Transition; since: number | null; width: number; painted: boolean }
+
+const asArray = (steps: number[]) => new Uint32Array(steps)
+
+/**
+ * Plays slides on a canvas: a slide with its animation steps, and the transition a slide comes in
+ * with. One frame is drawn at a time, by the machine's graphics while a transition moves the slides'
+ * pictures (`transitionPainter`), else by the engine: smaller while frames come slowly, in full
+ * once nothing moves. The slide show and the editor's preview each have one.
+ */
+export class SlidePlayer {
+  /** The shown slide's steps and transition, once the engine answered. */
+  playback: Playback | null = null
+  /** The shown slide, the steps it has played and the one playing since `since` (ms). */
+  shown: Played = { slide: -1, done: [] }
+  playing: { step: number; since: number } | null = null
+  /** A played step of which something repeats until the next click. */
+  private looping: { step: number; since: number } | null = null
+  /** When the shown slide had come in (its transition over). */
+  since = 0
+  private coming: Coming | null = null
+  private closed = false
+  private busy = false
+  private again = false
+  private frame = 0
+  private small: number
+  /** Counts the slides opened, so that an answer for one left meanwhile is let go. */
+  private opened = 0
+
+  constructor(
+    private readonly doc: KitEngine,
+    private readonly canvas: () => HTMLCanvasElement | null,
+    /** The width of a full frame in pixels. */
+    private readonly full: number,
+    /** Told after what plays changed: a step or a transition began or ended. */
+    private readonly changed: () => void,
+  ) {
+    this.small = full
+  }
+
+  /** Whether a transition is under way. */
+  get arriving() {
+    return this.coming != null
+  }
+
+  /** Whether anything moves. */
+  get moving() {
+    return this.coming != null || this.playing != null
+  }
+
+  close() {
+    this.closed = true
+    this.opened += 1
+    window.cancelAnimationFrame(this.frame)
+  }
+
+  /**
+   * Shows `slide`: `built` with all its steps played, else with the step before any click playing
+   * once the slide has come in (`still`: neither is played, the slide is as its animations leave
+   * it). With `from`, the slide shown before (null: black), its transition plays; `back` plays
+   * the transition of the slide left, backwards.
+   */
+  async open(slide: number, { from, back = false, built = false, still = false }: { from?: Played | null; back?: boolean; built?: boolean; still?: boolean } = {}) {
+    const turn = ++this.opened
+    this.coming = null
+    this.playing = null
+    this.looping = null
+    this.playback = null
+    this.shown = { slide, done: [] }
+    const seed = Math.floor(Math.random() * 0xffffffff)
+    const read = (index: number) =>
+      this.doc
+        .invoke<string>('slidePlayback', index, seed)
+        .then((json) => JSON.parse(json) as Playback)
+        .catch(() => null)
+    const [playback, left] = await Promise.all([read(slide), back && from ? read(from.slide) : null])
+    if (this.closed || turn !== this.opened) return
+    this.playback = playback
+    if (built || still) this.shown = { slide, done: mainSteps(playback) }
+    const transition = (back ? left : playback)?.transition
+    if (from !== undefined && transition && transition.kind !== 'none' && transition.duration > 0) {
+      const [a, b]: [Played | null, Played | null] = back ? [this.shown, from] : [from, this.shown]
+      if (b) this.coming = { from: a, to: b, back, transition, since: null, width: Math.min(this.small, MAX_TRANSITION_WIDTH), painted: false }
+    }
+    const coming = this.coming
+    if (!coming) return this.begin()
+    await this.prepare(coming)
+    // A step on while its pictures were drawn ended it.
+    if (this.closed || turn !== this.opened || this.coming !== coming) return
+    coming.since = performance.now()
+    this.changed()
+    this.draw()
+  }
+
+  /** The slide is in: what starts before any click plays. */
+  private begin() {
+    this.coming = null
+    this.since = performance.now()
+    const first = this.playback?.steps[0]
+    if (!this.shown.done.includes(0)) {
+      if (first && first.length > 0) this.playing = { step: 0, since: performance.now() }
+      else this.shown = { ...this.shown, done: [0] }
+    }
+    this.changed()
+    this.draw()
+  }
+
+  /** Plays `step` of the shown slide from its start. */
+  play(step: number) {
+    this.shown = { ...this.shown, done: this.shown.done.filter((d) => d !== step) }
+    this.looping = null
+    this.playing = { step, since: performance.now() }
+    this.changed()
+    this.draw()
+  }
+
+  /** Ends what is under way at once: the transition is over, the step playing is played. False: nothing was. */
+  finish(): boolean {
+    if (this.coming) {
+      this.begin()
+      return true
+    }
+    if (!this.playing) return false
+    this.settle()
+    this.draw()
+    return true
+  }
+
+  /** The step playing is played; what repeats in it goes on until the next. */
+  private settle() {
+    if (!this.playing) return
+    const { step } = this.playing
+    this.shown = { ...this.shown, done: [...this.shown.done, step] }
+    this.looping = this.playback?.steps[step]?.loops ? this.playing : null
+    this.playing = null
+    this.changed()
+  }
+
+  /** Takes back the step playing, or else the last click's. False: no click's step is left. */
+  undo(): boolean {
+    const { done } = this.shown
+    // What was taken back stays so for the slide's own time again.
+    if (this.playing) this.playing = null
+    else {
+      const last = mainSteps(this.playback).filter((step) => step > 0 && done.includes(step)).pop()
+      if (last === undefined) return false
+      this.shown = { ...this.shown, done: done.filter((d) => d !== last) }
+    }
+    this.looping = null
+    this.since = performance.now()
+    this.changed()
+    this.draw()
+    return true
+  }
+
+  /** The next step of the slide's own sequence, if one is left. */
+  next(): number | undefined {
+    return mainSteps(this.playback).find((step) => !this.shown.done.includes(step))
+  }
+
+  /** Loads the pictures of a transition into the painter; without one the engine draws its frames. */
+  private async prepare(coming: Coming) {
+    const { from, to, transition, width } = coming
+    const painter = transition.kind === 'morph' && from ? null : transitionPainter()
+    if (!painter) return
+    const picture = async (rgba: Promise<Uint8Array>) => {
+      const pixels = await rgba
+      return new ImageData(new Uint8ClampedArray(pixels.buffer as ArrayBuffer, pixels.byteOffset, pixels.byteLength), width)
+    }
+    const whole = (slide: Played) => picture(this.doc.invoke<Uint8Array>('renderSlidePlayed', slide.slide, width, asArray(slide.done), -1, 0))
+    const part = (slide: Played, content: boolean) => picture(this.doc.invoke<Uint8Array>('renderSlidePart', slide.slide, width, asArray(slide.done), content))
+    const wanted: [SourceName, Promise<ImageData> | null][] = transition.parts
+      ? [
+          ['old', from && whole(from)],
+          ['new', whole(to)],
+          ['oldBack', from && part(from, false)],
+          ['newBack', part(to, false)],
+          ['oldContent', from && part(from, true)],
+          ['newContent', part(to, true)],
+        ]
+      : [['old', from && whole(from)], ['new', whole(to)]]
+    try {
+      const pictures = Object.fromEntries(await Promise.all(wanted.map(async ([name, picture]) => [name, await picture] as const))) as Pictures
+      if (this.closed || this.coming !== coming || !painter.alive) return
+      const { height } = pictures.new as ImageData
+      painter.load(pictures, width, height)
+      coming.painted = painter.alive
+    } catch {
+      // The engine draws the frames.
+    }
+  }
+
+  /** The canvas at its full size, for a frame `height` pixels high at `width`: a smaller frame is scaled up to it. */
+  private context(width: number, height: number) {
+    const canvas = this.canvas()
+    if (!canvas) return null
+    const fullHeight = Math.round((height * this.full) / width)
+    if (canvas.width !== this.full || canvas.height !== fullHeight) {
+      canvas.width = this.full
+      canvas.height = fullHeight
+    }
+    return canvas.getContext('2d')
+  }
+
+  private put(rgba: Uint8Array, width: number) {
+    const height = Math.round(rgba.length / 4 / width)
+    const image = new ImageData(new Uint8ClampedArray(rgba.buffer as ArrayBuffer, rgba.byteOffset, rgba.byteLength), width, height)
+    const context = this.context(width, height)
+    if (width === this.full) return context?.putImageData(image, 0, 0)
+    const drawn = document.createElement('canvas')
+    drawn.width = width
+    drawn.height = height
+    drawn.getContext('2d')?.putImageData(image, 0, 0)
+    context?.drawImage(drawn, 0, 0, this.full, context.canvas.height)
+  }
+
+  /** Draws the slide as it is now, and goes on while something moves. */
+  private draw() {
+    if (this.closed) return
+    if (this.busy) {
+      this.again = true
+      return
+    }
+    this.busy = true
+    const began = performance.now()
+    void this.drawNow(began)
+      .catch(() => false)
+      .then((slow) => {
+        this.busy = false
+        if (this.closed) return
+        if (slow && performance.now() - began > SLOW_FRAME_MS) this.small = Math.max(MIN_FRAME_WIDTH, Math.round(this.small * 0.7))
+        if (!this.again && !this.moving && !this.looping) return
+        this.again = false
+        this.frame = window.requestAnimationFrame(() => this.draw())
+      })
+  }
+
+  /** Draws one frame; true: by the engine while something moves, so that its time counts. */
+  private async drawNow(now: number): Promise<boolean> {
+    const turn = this.opened
+    const coming = this.coming
+    if (coming) {
+      if (coming.since == null) return false
+      const t = (now - coming.since) / coming.transition.duration
+      if (t >= 1) {
+        // The last frame is the slide itself, drawn with what plays first on it.
+        this.begin()
+        return false
+      }
+      await this.drawTransition(coming, coming.back ? 1 - t : t)
+      return !coming.painted
+    }
+    const length = this.playing ? (this.playback?.steps[this.playing.step]?.length ?? 0) : 0
+    if (this.playing && now - this.playing.since >= length) this.settle()
+    const { shown } = this
+    if (shown.slide < 0) return false
+    const playing = this.playing ?? this.looping
+    const done = playing ? shown.done.filter((step) => step !== playing.step) : shown.done
+    const width = playing ? this.small : this.full
+    const rgba = await this.doc.invoke<Uint8Array>('renderSlidePlayed', shown.slide, width, asArray(done), playing ? playing.step : -1, playing ? now - playing.since : 0)
+    if (this.closed || turn !== this.opened) return false
+    this.put(rgba, width)
+    return playing != null
+  }
+
+  private async drawTransition(coming: Coming, t: number) {
+    const { from, to, transition } = coming
+    const turn = this.opened
+    const painter = coming.painted ? transitionPainter() : null
+    if (painter?.alive) {
+      const { width, height } = painter.canvas
+      const mesh = await this.doc.invoke<Float32Array>('transitionMesh', transition.kind, transition.option, t, width / height)
+      if (this.closed || turn !== this.opened || this.coming !== coming) return
+      painter.draw(mesh)
+      const context = this.context(width, height)
+      context?.drawImage(painter.canvas, 0, 0, this.full, context.canvas.height)
+      return
+    }
+    coming.painted = false
+    const width = Math.min(this.small, MAX_TRANSITION_WIDTH)
+    const rgba = await this.doc.invoke<Uint8Array>('renderTransition', from?.slide ?? -1, asArray(from?.done ?? []), to.slide, asArray(to.done), width, transition.kind, transition.option, t)
+    if (this.closed || turn !== this.opened || this.coming !== coming) return
+    this.put(rgba, width)
+  }
+}
+

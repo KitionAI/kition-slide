@@ -199,59 +199,35 @@ fn filter_of(a: &kition_slide_model::Animation, effect: &str) -> String {
         let spokes = a.spokes.filter(|n| kition_slide_model::anim::WHEEL_SPOKES.contains(n)).unwrap_or(1);
         return format!("wheel({spokes})");
     }
-    filter_for(effect, &a.option).to_string()
+    filter_for(effect, &a.option)
 }
 
-fn filter_for(effect: &str, option: &str) -> &'static str {
+/// The filter `effect` (an entrance, or the exit that plays it backwards) uncovers or covers with.
+fn filter_for(effect: &str, option: &str) -> String {
+    let effect = kition_slide_model::anim::entrance_of(effect);
+    let of = |name: &str, words: &[&str]| {
+        let option = if words.contains(&option) { option } else { words.first().copied().unwrap_or_default() };
+        format!("{name}({option})")
+    };
     match effect {
-        "wipe" | "wipeOut" => match option {
+        "wipe" => match option {
             "top" => "wipe(down)",
             "left" => "wipe(right)",
             "right" => "wipe(left)",
             _ => "wipe(up)",
-        },
-        "split" | "splitOut" => match option {
+        }
+        .into(),
+        "split" => match option {
             "horizontalOut" => "barn(outHorizontal)",
             "verticalIn" => "barn(inVertical)",
             "verticalOut" => "barn(outVertical)",
             _ => "barn(inHorizontal)",
-        },
-        "randomBars" | "randomBarsOut" => {
-            if option == "vertical" {
-                "randombar(vertical)"
-            } else {
-                "randombar(horizontal)"
-            }
         }
-        "blinds" => {
-            if option == "vertical" {
-                "blinds(vertical)"
-            } else {
-                "blinds(horizontal)"
-            }
-        }
-        "box" => {
-            if option == "out" {
-                "box(out)"
-            } else {
-                "box(in)"
-            }
-        }
-        "circle" => {
-            if option == "out" {
-                "circle(out)"
-            } else {
-                "circle(in)"
-            }
-        }
-        "diamond" => {
-            if option == "out" {
-                "diamond(out)"
-            } else {
-                "diamond(in)"
-            }
-        }
-        "shape" | "shapeOut" => match option {
+        .into(),
+        "randomBars" => of("randombar", &["horizontal", "vertical"]),
+        "blinds" => of("blinds", &["horizontal", "vertical"]),
+        "box" | "circle" | "diamond" | "plus" => of(effect, &["in", "out"]),
+        "shape" => match option {
             "circleOut" => "circle(out)",
             "boxIn" => "box(in)",
             "boxOut" => "box(out)",
@@ -260,28 +236,19 @@ fn filter_for(effect: &str, option: &str) -> &'static str {
             "plusIn" => "plus(in)",
             "plusOut" => "plus(out)",
             _ => "circle(in)",
-        },
-        "checkerboard" => {
-            if option == "down" {
-                "checkerboard(down)"
-            } else {
-                "checkerboard(across)"
-            }
         }
-        "dissolve" | "dissolveOut" => "dissolve",
-        "strips" => match option {
-            "upRight" => "strips(upRight)",
-            "downLeft" => "strips(downLeft)",
-            "downRight" => "strips(downRight)",
-            _ => "strips(upLeft)",
-        },
+        .into(),
+        "checkerboard" => of("checkerboard", &["across", "down"]),
+        "dissolve" | "wedge" => effect.into(),
+        "strips" => of("strips", &["upLeft", "upRight", "downLeft", "downRight"]),
         "peek" => match option {
             "top" => "slide(fromTop)",
             "left" => "slide(fromLeft)",
             "right" => "slide(fromRight)",
             _ => "slide(fromBottom)",
-        },
-        _ => "fade",
+        }
+        .into(),
+        _ => "fade".into(),
     }
 }
 
@@ -334,9 +301,13 @@ fn behaviors(w: &mut W, ids: &mut Ids, e: &Eff) {
                     anim_prop(w, ids, e, dur, "ppt_x", "#ppt_x", fx);
                     anim_prop(w, ids, e, dur, "ppt_y", "#ppt_y", fy);
                 }
-                "zoomOut" | "shrinkTurn" => {
+                "zoomOut" | "shrinkTurn" | "contract" | "spinnerOut" => {
                     anim_prop(w, ids, e, dur, "ppt_w", "#ppt_w", "0");
                     anim_prop(w, ids, e, dur, "ppt_h", "#ppt_h", "0");
+                    anim_effect(w, ids, e, dur, "fade", true);
+                }
+                "floatOut" | "sinkDown" => {
+                    anim_prop(w, ids, e, dur, "ppt_y", "#ppt_y", if a.option == "down" { "#ppt_y-.1" } else { "#ppt_y+.1" });
                     anim_effect(w, ids, e, dur, "fade", true);
                 }
                 other => anim_effect(w, ids, e, dur, &filter_of(a, other), true),
@@ -360,7 +331,30 @@ fn behaviors(w: &mut W, ids: &mut Ids, e: &Eff) {
                 w.close("p:to");
                 w.close("p:set");
             }
-            "fillColor" | "objectColor" | "fontColor" | "lineColor" | "complementaryColor" | "darken" | "lighten" => {
+            "darken" | "lighten" | "desaturate" | "complementaryColor" => {
+                // The shape's own colour, its hue, saturation or lightness changed.
+                let (hue, saturation, lightness) = match a.effect.as_str() {
+                    "darken" => (0, -12_549, -25_098),
+                    "lighten" => (0, 12_549, 25_098),
+                    "desaturate" => (0, -70_196, 0),
+                    _ => (10_800_000, 0, 0),
+                };
+                w.open("p:animClr", A::new().a("clrSpc", "hsl").a("dir", "cw"));
+                cbhvr(w, ids, e, dur, None, &["fillcolor"], None);
+                w.open0("p:by");
+                w.empty("p:hsl", A::new().a("h", hue).a("s", saturation).a("l", lightness));
+                w.close("p:by");
+                w.close("p:animClr");
+            }
+            "underline" => {
+                w.open0("p:set");
+                cbhvr(w, ids, e, dur, None, &["style.textDecorationUnderline"], None);
+                w.open0("p:to");
+                w.val("p:strVal", "true");
+                w.close("p:to");
+                w.close("p:set");
+            }
+            "fillColor" | "objectColor" | "fontColor" | "lineColor" => {
                 let attr = match a.effect.as_str() {
                     "fontColor" => "style.color",
                     "lineColor" => "stroke.color",

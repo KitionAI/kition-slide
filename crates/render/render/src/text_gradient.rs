@@ -42,19 +42,17 @@ fn valid(g: &Gradient) -> bool {
         }
 }
 
+/// A stop's colour: make_style resolves all theme colours before the renderer sees a run of `color`.
+pub(super) fn stop_color(stop: &kition_slide_model::Color, color: kition_slide_color::Rgba) -> kition_slide_color::Rgba {
+    match stop.base {
+        ColorBase::Rgb(rgb) => kition_slide_color::Rgba::from(rgb).with_alpha(kition_slide_color::alpha_byte(stop.opacity())),
+        _ => color,
+    }
+}
+
 fn stops(run: &GlyphRun, opacity: f64) -> Vec<(f32, peniko::Color)> {
-    run.gradient
-        .iter()
-        .flat_map(|g| &g.stops)
-        .map(|s| {
-            // make_style resolves all theme colours before the renderer sees a run.
-            let c = match s.color.base {
-                ColorBase::Rgb(rgb) => kition_slide_color::Rgba::from(rgb).with_alpha(kition_slide_color::alpha_byte(s.color.opacity())),
-                _ => run.color,
-            };
-            (s.pos.clamp(0.0, 1.0) as f32, color(c, opacity * run.alpha))
-        })
-        .collect()
+    let stops = run.gradient.iter().flat_map(|g| &g.stops);
+    stops.map(|s| (s.pos.clamp(0.0, 1.0) as f32, color(stop_color(&s.color, run.color), opacity * run.alpha))).collect()
 }
 
 fn fits(bounds: Rect, m: Affine, padding: f64) -> bool {

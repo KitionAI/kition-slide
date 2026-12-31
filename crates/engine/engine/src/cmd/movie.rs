@@ -1,14 +1,16 @@
 //! A finite presentation timeline. Page boundaries are rounded on the common
 //! picture clock; audio uses those same boundaries, never an accumulated delay.
-mod transitions;
 
+use std::collections::HashMap;
 use std::io::Cursor;
 use std::time::Duration;
 
 use kition_media_assembly::{Mix, MovieWriter, RawFrames};
 use kition_slide_media::{Bytes, ClipParams, Frame, Player, VideoDecoder, VoiceSpec, probe};
 use kition_slide_model::{MediaId, ShapeId, ShapeKind, SlideFile, style, walk};
-use kition_slide_render::{Image, Moment, Playback, RenderOpts, render_slide_played};
+use kition_slide_render::{
+    Image, Moment, Playback, RenderOpts, ShapeState, TransitionStills, picked_transition, render_morph, render_slide_played, transition_moves_parts,
+};
 use serde_json::Value;
 
 use super::{bad, bool_or, f64_or};
@@ -73,7 +75,8 @@ impl Page {
         let builds = steps.iter().map(|&i| playback.steps()[i].length_ms).sum::<f64>() / 1000.0;
         let tr = slide.transition.as_ref();
         let transition = tr.filter(|t| !matches!(t.kind.as_str(), "none" | "cut")).map_or(0.0, |t| t.duration_ms as f64 / 1000.0);
-        let mut hold = fallback.max(builds).max(transition);
+        // The animations begin once the slide has come in.
+        let mut hold = fallback.max(transition + builds);
         let mut clips = Vec::new();
         let mut gifs = Vec::new();
         let mut skip = Vec::new();
@@ -128,10 +131,15 @@ impl Page {
     }
 
     fn moment(&self, seconds: f64) -> Moment<'_> {
-        let mut ms = seconds * 1000.0;
+        let mut ms = (seconds - self.transition) * 1000.0;
+        if ms < 0.0 {
+            return Moment::default();
+        }
         for (n, &step) in self.steps.iter().enumerate() {
             let length = self.playback.steps()[step].length_ms;
-            if ms < length {
+            // What repeats until the next click goes on where none follows.
+            let last = n + 1 == self.steps.len();
+            if ms < length || (last && self.playback.steps()[step].loops) {
                 return Moment { done: &self.steps[..n], playing: Some((step, ms)) };
             }
             ms -= length;
@@ -224,6 +232,48 @@ impl<'a> Video<'a> {
     }
 }
 
+/// A page as it was left: its last picture and the state its animations left its shapes in.
+struct Shown {
+    index: usize,
+    picture: Image,
+    states: HashMap<ShapeId, ShapeState>,
+}
+
+/// The transition a page comes in with, from the one before it.
+struct Coming<'a> {
+    kind: &'a str,
+    option: &'a str,
+    old: Shown,
+    stills: Option<TransitionStills>,
+}
+
+impl Coming<'_> {
+    /// The frame `t` (0..1) of the way through, `page` being drawn as `now`.
+    fn frame(&mut self, doc: &SlideFile, page: &Page, now: &Image, t: f64, opts: &RenderOpts) -> Image {
+        let before = page.playback.states(&Moment::default());
+        let was = |id: ShapeId| self.old.states.get(&id).cloned().unwrap_or_default();
+        let will = |id: ShapeId| before.get(&id).cloned().unwrap_or_default();
+        if self.kind == "morph" {
+            return if t < 1.0 { render_morph(doc, (self.old.index, &was), (page.index, &will), t, opts) } else { now.clone() };
+        }
+        let stills = self.stills.get_or_insert_with(|| {
+            let old = RenderOpts { state: Some(&was), ..opts.clone() };
+            let new = RenderOpts { state: Some(&will), ..opts.clone() };
+            TransitionStills::new(
+                doc,
+                (Some(self.old.index), Some(self.old.picture.clone()), &old),
+                (page.index, now.clone(), &new),
+                self.kind,
+                self.option,
+            )
+        });
+        if !transition_moves_parts(self.kind, self.option) {
+            stills.new.pixels.clone_from(&now.pixels);
+        }
+        stills.frame(self.kind, self.option, t)
+    }
+}
+
 fn draw(doc: &SlideFile, page: &Page, seconds: f64, opts: &RenderOpts, videos: &mut [Video]) -> Result<Image> {
     let mut frames = Vec::new();
     let mut skip = page.skip.clone();
@@ -277,28 +327,30 @@ pub(super) fn encode(doc: &SlideFile, p: &Value, pages: Option<Vec<usize>>) -> R
     let mut out = Cursor::new(Vec::new());
     let mut writer = MovieWriter::new(&mut out, &raw, mix).map_err(failed)?;
     let opts = RenderOpts { scale, size: Some((size[0], size[1])), ..Default::default() };
-    let mut previous: Option<Image> = None;
+    let mut previous: Option<Shown> = None;
     for page in &timeline {
         let mut videos = page.clips.iter().filter(|c| c.video).map(Video::open).collect::<Result<Vec<_>>>()?;
         let mut current = Image::default();
         let dynamic = !videos.is_empty() || !page.gifs.is_empty() || !page.playback.is_empty();
-        let transition = doc.slides[page.index].transition.as_ref();
+        let mut coming = doc.slides[page.index].transition.as_ref().zip(previous.take()).map(|(t, old)| {
+            let (kind, option) = picked_transition(&t.kind, &t.option, page.index as u64);
+            Coming { kind, option, old, stills: None }
+        });
         for frame in page.first..page.end {
             let elapsed = (frame - page.first) as f64 / fps as f64;
             if frame == page.first || dynamic {
                 current = draw(doc, page, elapsed, &opts, &mut videos)?;
             }
-            if let (Some(old), Some(t)) = (&previous, transition)
-                && elapsed < page.transition
-            {
-                let progress = ((elapsed + 1.0 / fps as f64) / page.transition).min(1.0);
-                let pixels = transitions::blend(old, &current, &t.kind, &t.option, progress);
-                writer.push(&pixels).map_err(failed)?;
-            } else {
-                writer.push(&current.pixels).map_err(failed)?;
+            match coming.as_mut().filter(|_| elapsed < page.transition) {
+                Some(coming) => {
+                    let progress = ((elapsed + 1.0 / fps as f64) / page.transition).min(1.0);
+                    writer.push(&coming.frame(doc, page, &current, progress, &opts).pixels).map_err(failed)?;
+                }
+                None => writer.push(&current.pixels).map_err(failed)?,
             }
         }
-        previous = Some(current);
+        let states = page.playback.states(&Moment { done: &page.steps, playing: None });
+        previous = Some(Shown { index: page.index, picture: current, states });
     }
     writer.finish().map_err(failed)?;
     Ok(out.into_inner())

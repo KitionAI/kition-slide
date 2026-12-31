@@ -187,7 +187,17 @@ pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape]) -> Vec<Animation> 
                 a.option = "counterClockwise".into();
             }
         } else if let Some(s) = c.find("animScale").and_then(|s| s.child("by")) {
-            a.amount = s.f64("x").map(|v| v / 100_000.0);
+            let (x, y) = (s.f64("x").map(|v| v / 100_000.0), s.f64("y").map(|v| v / 100_000.0));
+            // Along one axis only: that is its option, and the amount that axis'.
+            (a.amount, a.option) = match (x, y) {
+                (Some(1.0), Some(y)) if y != 1.0 => (Some(y), "vertical".into()),
+                (Some(x), Some(1.0)) if x != 1.0 => (Some(x), "horizontal".into()),
+                _ => (x, a.option),
+            };
+        } else if a.effect == "transparency"
+            && let Some(left) = c.find("set").and_then(|set| set.path(&["to", "strVal"])).and_then(|v| v.f64("val"))
+        {
+            a.amount = Some(((1.0 - left).clamp(0.0, 1.0) * 1e6).round() / 1e6);
         }
         if let Some(clr) = c.find("animClr").and_then(|x| x.child("to")) {
             a.color = dml::color(clr);

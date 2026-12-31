@@ -7,30 +7,57 @@
 //! starts with the animation before it, After Previous once everything before it in the step has
 //! ended; each then waits its own delay. The animations a shape's click triggers (`trigger`) are
 //! steps of their own after the slide's, one per click on that shape. A by-paragraph build plays
-//! each non-empty paragraph in turn: by click when it starts on a click, else one after another.
+//! each non-empty paragraph in turn: by click when it starts on a click, else one after another;
+//! each word or letter of a build by word or letter starts a tenth of the effect's time after the one
+//! before it.
 //!
 //! A shape whose first animation is an entrance is hidden until it plays; an exit leaves it hidden.
 //! Emphasis effects that change the shape (Spin, Grow/Shrink, Transparency, the colour changes) keep
-//! their change once played; Pulse, Teeter and Color Pulse only show while they play. A motion path
-//! leaves the shape where the path ends.
+//! their change once played; Pulse, Teeter, Color Pulse, Bold Flash and Wave only show while they
+//! play. A motion path leaves the shape where the path ends. An animation that rewinds leaves the shape
+//! as it was before it, and one repeated until the next click goes on after its step is over.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
-use kition_slide_color::Rgba;
-use kition_slide_model::anim::{AnimClass, AnimStart, Animation, TextBuild};
+use kition_slide_color::{Rgba, SchemeSlot};
+use kition_slide_model::anim::{AnimClass, AnimStart, Animation, TextBuild, entrance_of};
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::{ShapeId, SlideFile};
+use kition_slide_model::style::Fill;
+use kition_slide_model::text::TextBody;
+use kition_slide_model::{Color, MediaId, ShapeId, SlideFile};
 use kurbo::{CubicBez, ParamCurve, ParamCurveArclen, Point, Vec2};
 
-use crate::{ParaState, ShapeState};
+use crate::reveal::{Reveal, Side, Uncover};
+use crate::state::{ParaState, Recolor, ShapeState, Units, Wash};
 
 /// One step of a slide's animations.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Step {
     /// The shape whose click plays this step (`None`: a step of the slide's own sequence).
     pub trigger: Option<ShapeId>,
-    /// How long the step plays, in milliseconds, until its last animation ends.
+    /// How long the step plays, in milliseconds, until its last animation ends (an animation
+    /// repeated until the next click: once).
     pub length_ms: f64,
+    /// An animation of it repeats until the next click: it goes on after the step's length.
+    pub loops: bool,
+}
+
+/// What a step does besides moving shapes: a sound, or a clip that plays, pauses or stops.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cue {
+    pub step: usize,
+    /// When in the step, in milliseconds.
+    pub at_ms: f64,
+    pub kind: CueKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CueKind {
+    Sound(MediaId),
+    Play(ShapeId),
+    Pause(ShapeId),
+    Stop(ShapeId),
 }
 
 /// One animation placed in time (one paragraph of a by-paragraph build).
@@ -44,7 +71,53 @@ struct Placed {
     /// The shape's box on the slide and the slide's size, in points.
     frame: (f64, f64, f64, f64),
     slide: (f64, f64),
-    color: Option<Rgba>,
+    /// The colour a colour change goes to.
+    color: Rgba,
+    /// Whether the shape has a fill: a colour change is its fill's, else its text's.
+    filled: bool,
+    /// The words or letters a build by word or letter plays one after another.
+    units: Option<Count>,
+}
+
+/// A text's words or letters: for each paragraph the one each of its characters is of, how many there
+/// are, and how long after each the next one starts (ms).
+#[derive(Clone, Debug)]
+struct Count {
+    of: Arc<Vec<Vec<u32>>>,
+    count: usize,
+    apart: f64,
+}
+
+/// How a text plays: Wave runs through the letters whatever the build says.
+fn build_of(a: &Animation) -> TextBuild {
+    if a.effect == "wave" && a.text_build == TextBuild::AsOne { TextBuild::ByLetter } else { a.text_build }
+}
+
+/// The words or letters of `text`; spaces go with what is before them, and each ideograph is a word.
+fn units(text: &TextBody, build: TextBuild) -> (Vec<Vec<u32>>, usize) {
+    let ideograph = |c: char| matches!(u32::from(c), 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0x2_0000..=0x3_FFFF);
+    let mut count = 0u32;
+    let mut of = Vec::with_capacity(text.paragraphs.len());
+    for paragraph in &text.paragraphs {
+        // A paragraph starts a unit of its own.
+        let mut inside = false;
+        let text = paragraph.text();
+        let chars = text.chars().map(|c| {
+            let starts = if c.is_whitespace() {
+                inside = false;
+                false
+            } else if build == TextBuild::ByLetter || ideograph(c) {
+                inside = false;
+                true
+            } else {
+                !std::mem::replace(&mut inside, true)
+            };
+            count += u32::from(starts);
+            count.saturating_sub(1)
+        });
+        of.push(chars.collect());
+    }
+    (of, count as usize)
 }
 
 /// A slide's animations as a slide show plays them ([`Playback::new`]).
@@ -54,6 +127,7 @@ pub struct Playback {
     placed: Vec<Placed>,
     /// The shapes whose click plays a step, with their box on the slide (x, y, width, height).
     triggers: Vec<(ShapeId, [f64; 4])>,
+    cues: Vec<Cue>,
 }
 
 /// Where a show is in a slide's steps: the steps played to their end, and the one playing and how
@@ -95,8 +169,9 @@ impl Playback {
                 }
             }
         }
-        let mut steps = vec![Step { trigger: None, length_ms: 0.0 }];
+        let mut steps = vec![Step { trigger: None, length_ms: 0.0, loops: false }];
         let mut placed = Vec::new();
+        let mut cues = Vec::new();
         // The slide's sequence, then each trigger's, in the order the triggers first appear.
         let mut triggers: Vec<ShapeId> = Vec::new();
         for (a, _, _) in &effects {
@@ -120,7 +195,7 @@ impl Playback {
             let (mut group, mut end) = (0.0_f64, 0.0_f64);
             for (a, paragraph, start) in effects.iter().filter(|(a, _, _)| a.trigger == sequence) {
                 if *start == AnimStart::OnClick || step.is_none() {
-                    steps.push(Step { trigger: sequence, length_ms: 0.0 });
+                    steps.push(Step { trigger: sequence, length_ms: 0.0, loops: false });
                     step = Some(steps.len() - 1);
                     (group, end) = (0.0, 0.0);
                 } else if *start == AnimStart::AfterPrevious {
@@ -128,26 +203,49 @@ impl Playback {
                 }
                 let at = step.unwrap_or(0);
                 let begin = group + f64::from(a.delay_ms);
-                let length = play_length(a);
+                let shape = kition_slide_model::find_shape(&slide.shapes, a.shape);
+                let build = build_of(a);
+                let text =
+                    shape.and_then(|s| s.text.as_ref()).filter(|_| paragraph.is_none() && matches!(build, TextBuild::ByWord | TextBuild::ByLetter));
+                let units = text.map(|text| units(text, build)).filter(|(_, count)| *count > 1).map(|(of, count)| {
+                    // One that shows at once still takes them one by one.
+                    let apart = if a.duration_ms <= 1 { 50.0 } else { f64::from(a.duration_ms) / 10.0 };
+                    Count { of: Arc::new(of), count, apart }
+                });
+                let forever = a.repeat == u32::MAX && a.duration_ms > 0;
+                let one = play_length(a);
+                let length = one + units.as_ref().map_or(0.0, |u| u.apart * (u.count - 1) as f64);
                 end = end.max(begin + length);
                 if let Some(s) = steps.get_mut(at) {
                     s.length_ms = s.length_ms.max(end);
+                    s.loops |= forever;
                 }
-                let shape = kition_slide_model::find_shape(&slide.shapes, a.shape);
+                let mut cue = |kind| cues.push(Cue { step: at, at_ms: begin, kind });
+                if let Some(sound) = a.sound {
+                    cue(CueKind::Sound(sound));
+                }
+                match a.effect.as_str() {
+                    _ if a.class != AnimClass::Media => {}
+                    "pause" => cue(CueKind::Pause(a.shape)),
+                    "stop" => cue(CueKind::Stop(a.shape)),
+                    _ => cue(CueKind::Play(a.shape)),
+                }
                 let x = shape.map(|s| resolve::xfrm(&rctx, s)).unwrap_or_default();
                 placed.push(Placed {
                     anim: a.clone(),
                     paragraph: *paragraph,
                     step: at,
                     begin,
-                    length,
+                    length: if forever { f64::INFINITY } else { length },
                     frame: (x.x, x.y, x.width, x.height),
                     slide: size,
-                    color: a.color.as_ref().map(|c| rctx.color(c, None)),
+                    color: rctx.color(a.color.as_ref().unwrap_or(&Color::theme(SchemeSlot::Accent2)), None),
+                    filled: shape.is_some_and(|s| !matches!(resolve::fill(&rctx, s).0, None | Some(Fill::None))),
+                    units,
                 });
             }
         }
-        Playback { steps, placed, triggers: frames }
+        Playback { steps, placed, triggers: frames, cues }
     }
 
     /// The steps: 0 as the slide comes up, then one per click on the slide, then the triggers'.
@@ -159,6 +257,11 @@ impl Playback {
     /// points).
     pub fn triggers(&self) -> &[(ShapeId, [f64; 4])] {
         &self.triggers
+    }
+
+    /// The sounds and the clips the steps start, pause and stop.
+    pub fn cues(&self) -> &[Cue] {
+        &self.cues
     }
 
     /// Whether anything on the slide is animated.
@@ -207,7 +310,10 @@ impl Playback {
                 }
             };
             let st = out.entry(p.anim.shape).or_default();
-            apply(p, local, st);
+            // Played and rewound: as before it.
+            if !(p.anim.rewind && local >= p.length) {
+                apply(p, local, st);
+            }
             // Hidden on the next click: once a later step of the slide's sequence plays.
             if p.anim.after.as_deref() == Some("hideOnNextClick")
                 && self.steps.get(p.step).is_some_and(|s| s.trigger.is_none())
@@ -253,7 +359,17 @@ fn progress(a: &Animation, length: f64, local: f64) -> (f64, bool) {
         (local / once).fract()
     };
 
-    (ease(raw, a.smooth_start, a.smooth_end), ended)
+    (bounced(ease(raw, a.smooth_start, a.smooth_end), a.bounce_end), ended)
+}
+
+/// `t` arriving early and bouncing back from the end for the last `bounce` of the way (a fraction).
+fn bounced(t: f64, bounce: f64) -> f64 {
+    let bounce = bounce.clamp(0.0, 0.9);
+    if bounce <= 0.0 {
+        return t;
+    }
+    let u = (t - (1.0 - bounce)) / bounce;
+    if u <= 0.0 { t / (1.0 - bounce) } else { 1.0 - 0.12 * (1.0 - u) * (u * std::f64::consts::TAU).sin().powi(2) }
 }
 
 /// Time to distance with constant acceleration over the first `accel` and deceleration over the
@@ -276,73 +392,135 @@ pub(crate) fn ease(t: f64, accel: f64, decel: f64) -> f64 {
     p.clamp(0.0, 1.0)
 }
 
-/// The entrance an exit effect plays backwards.
-fn entrance_of(effect: &str) -> &str {
-    match effect {
-        "disappear" => "appear",
-        "fadeOut" => "fade",
-        "flyOut" => "fly",
-        "floatOut" => "float",
-        "splitOut" => "split",
-        "wipeOut" => "wipe",
-        "shapeOut" => "shape",
-        "wheelOut" => "wheel",
-        "randomBarsOut" => "randomBars",
-        "shrinkTurn" => "grow",
-        "zoomOut" => "zoom",
-        "swivelOut" => "swivel",
-        "bounceOut" => "bounce",
-        "dissolveOut" => "dissolve",
-        other => other,
-    }
+/// What one animation makes, at a moment, of the shape, paragraph, word or letter it plays on.
+#[derive(Clone, Copy, Debug)]
+struct Made {
+    visible: Option<bool>,
+    fill: Option<Recolor>,
+    line: Option<Recolor>,
+    wash: Option<(Wash, f64)>,
+    /// All else: what a part of a text can be, too.
+    part: ParaState,
 }
 
-/// `clip` narrowed to `[l, t, r, b]`.
-fn clip(st: &mut ShapeState, [l, t, r, b]: [f64; 4]) {
-    st.clip = Some(match st.clip {
-        Some([l0, t0, r0, b0]) => [l.max(l0), t.max(t0), r.min(r0), b.min(b0)],
-        None => [l, t, r, b],
-    });
+impl Made {
+    /// Of a part of the text; its colours are its letters'.
+    fn part(self) -> ParaState {
+        ParaState { visible: self.visible.unwrap_or(true), ..self.part }
+    }
+
+    fn onto(self, st: &mut ShapeState) {
+        st.visible = self.visible.unwrap_or(st.visible);
+        let part = self.part;
+        st.opacity *= part.opacity;
+        st.offset += part.offset;
+        st.scale = (st.scale.0 * part.scale.0, st.scale.1 * part.scale.1);
+        st.rotate += part.rotate;
+        match part.reveal.map(|reveal| (reveal, reveal.rect())) {
+            Some((_, Some([l, t, r, b]))) => {
+                st.clip = Some(match st.clip {
+                    Some([l0, t0, r0, b0]) => [l.max(l0), t.max(t0), r.min(r0), b.min(b0)],
+                    None => [l, t, r, b],
+                });
+            }
+            Some((reveal, None)) => st.reveal = Some(reveal),
+            None => {}
+        }
+        self.colours(st);
+        st.text = st.text.and(ParaState { font: part.font, bold: part.bold, underline: part.underline, ..Default::default() });
+    }
+
+    /// The shape's own colours.
+    fn colours(self, st: &mut ShapeState) {
+        st.fill = self.fill.or(st.fill);
+        st.line = self.line.or(st.line);
+        st.wash = self.wash.or(st.wash);
+    }
 }
 
 fn apply(p: &Placed, local: f64, st: &mut ShapeState) {
-    let a = &p.anim;
-    let (e, ended) = progress(a, p.length, local);
-    match a.class {
-        AnimClass::Entrance => {
-            show(p, entrance_of(&a.effect), &a.option, e, st);
-        }
-        AnimClass::Exit => {
-            if ended && !a.auto_reverse {
-                match p.paragraph {
-                    None => st.visible = false,
-                    Some(i) => para(st, i).visible = false,
+    let ended = local >= p.length;
+    // Come in or gone, moved to its place, the text is one with its shape again; what an emphasis made
+    // of each word or letter stays theirs.
+    let apart = !ended || p.anim.class == AnimClass::Emphasis;
+    match (&p.units, p.paragraph) {
+        (Some(units), None) if apart => {
+            // One unit's own time.
+            let one = if p.length.is_finite() { p.length - units.apart * (units.count - 1) as f64 } else { p.length };
+            let at = |k: usize| local - units.apart * k as f64;
+            // The shape around the text comes with its first unit and goes with its last; it leads the
+            // way along a path.
+            let mut lead = Vec2::ZERO;
+            match p.anim.class {
+                AnimClass::Entrance => {
+                    st.visible = true;
+                    st.body *= progress(&p.anim, one, local).0.clamp(0.0, 1.0);
                 }
-            } else {
-                show(p, entrance_of(&a.effect), &a.option, 1.0 - e, st);
+                AnimClass::Exit => st.body *= 1.0 - progress(&p.anim, one, at(units.count - 1).max(0.0)).0.clamp(0.0, 1.0),
+                AnimClass::Path => {
+                    lead = made(p, one, local, false).part.offset;
+                    st.offset += lead;
+                }
+                _ => made(p, one, local, false).colours(st),
             }
-        }
-        AnimClass::Emphasis => emphasis(p, e, ended, st),
-        AnimClass::Path => {
-            let path = a.path.clone().unwrap_or_else(|| kition_slide_model::anim::default_path(&a.effect, &a.option));
-            let (from, at) = (path_point(&path, 0.0), path_point(&path, e));
-            let d = Vec2::new((at.x - from.x) * p.slide.0, (at.y - from.y) * p.slide.1);
-            match p.paragraph {
-                None => st.offset += d,
-                Some(i) => para(st, i).offset += d,
+            let mut states: Vec<ParaState> = (0..units.count)
+                .map(|k| match at(k) {
+                    local if local >= 0.0 => made(p, one, local, true).part(),
+                    _ => ParaState { visible: p.anim.class != AnimClass::Entrance, ..Default::default() },
+                })
+                .map(|state| ParaState { offset: state.offset - lead, ..state })
+                .collect();
+            if let Some(was) = st.units.take().filter(|was| was.states.len() == states.len()) {
+                states = was.states.into_iter().zip(states).map(|(was, now)| was.and(now)).collect();
             }
+            st.units = Some(Units { of: units.of.clone(), states });
         }
-        AnimClass::Media => {}
+        (_, None) => made(p, p.length, local, false).onto(st),
+        (_, Some(i)) => {
+            let now = para(st, i);
+            let made = made(p, p.length, local, true);
+            *now = ParaState { visible: made.visible.unwrap_or(now.visible), ..now.and(ParaState { visible: true, ..made.part }) };
+        }
     }
-    if ended && a.after.as_deref() == Some("hide") {
+    if ended && p.anim.after.as_deref() == Some("hide") {
         st.visible = false;
     }
 }
 
-/// An entrance `effect` `e` of the way in (0 not yet in, 1 in).
-fn show(p: &Placed, effect: &str, option: &str, e: f64, st: &mut ShapeState) {
+/// What animation `p`, `length` ms long, makes `local` ms after its start; `part`: of a part of the
+/// text rather than the shape.
+fn made(p: &Placed, length: f64, local: f64, part: bool) -> Made {
+    let a = &p.anim;
+    let (e, ended) = progress(a, length, local);
+    let mut made = Made { visible: None, fill: None, line: None, wash: None, part: ParaState::default() };
+    match a.class {
+        AnimClass::Entrance => {
+            made.visible = Some(true);
+            show(p, &a.effect, e, false, part, &mut made.part);
+        }
+        AnimClass::Exit => {
+            made.visible = Some(!ended || a.auto_reverse);
+            if made.visible == Some(true) {
+                show(p, entrance_of(&a.effect), 1.0 - e, true, part, &mut made.part);
+            }
+        }
+        AnimClass::Emphasis => emphasis(p, e, ended, part, &mut made),
+        AnimClass::Path => {
+            let path = a.path.clone().unwrap_or_else(|| kition_slide_model::anim::default_path(&a.effect, &a.option));
+            let (from, at) = (path_point(&path, 0.0), path_point(&path, e));
+            made.part.offset = Vec2::new((at.x - from.x) * p.slide.0, (at.y - from.y) * p.slide.1);
+        }
+        AnimClass::Media => {}
+    }
+    made
+}
+
+/// An entrance `effect` `e` of the way in (0 not yet in, 1 in); `leaving`: an exit that plays it
+/// backwards.
+fn show(p: &Placed, effect: &str, e: f64, leaving: bool, part: bool, st: &mut ParaState) {
     let (x, y, w, h) = p.frame;
     let (sw, sh) = p.slide;
+    let option = p.anim.option.as_str();
     let rest = 1.0 - e;
     // Off the slide on the side `option` names.
     let off = |option: &str| -> Vec2 {
@@ -361,25 +539,14 @@ fn show(p: &Placed, effect: &str, option: &str, e: f64, st: &mut ShapeState) {
         }
         v
     };
-    if let Some(i) = p.paragraph {
-        // A paragraph moves and fades; the reveal and scale effects fade it in.
-        let ps = para(st, i);
-        ps.visible = true;
-        match effect {
-            "appear" => {}
-            "fly" => ps.offset += off(option) * rest,
-            "float" | "rise" => {
-                ps.offset.y += if option == "down" { -1.0 } else { 1.0 } * 0.1 * sh * rest;
-                ps.opacity *= e;
-            }
-            _ => ps.opacity *= e,
-        }
+    // Nothing to uncover once it is in, and nothing yet to cover.
+    let uncover = |how: Uncover| (rest > 0.0).then_some(Reveal { how, done: if leaving { rest } else { e }, leaving });
+    if let Some(how) = Uncover::of(effect, option, p.anim.spokes) {
+        st.reveal = uncover(how);
         return;
     }
-    st.visible = true;
     match effect {
         "appear" => {}
-        "fade" | "dissolve" | "randomBars" | "wheel" => st.opacity *= e,
         "fly" => st.offset += off(option) * rest,
         "float" => {
             st.offset.y += if option == "down" { -1.0 } else { 1.0 } * 0.1 * sh * rest;
@@ -395,36 +562,18 @@ fn show(p: &Placed, effect: &str, option: &str, e: f64, st: &mut ShapeState) {
             st.offset.y -= (y + h) * fall.max(0.0);
             st.opacity *= (e * 3.0).min(1.0);
         }
-        "wipe" | "peek" => {
-            clip(
-                st,
-                match option {
-                    "left" => [0.0, 0.0, e, 1.0],
-                    "right" => [rest, 0.0, 1.0, 1.0],
-                    "top" => [0.0, 0.0, 1.0, e],
-                    _ => [0.0, rest, 1.0, 1.0],
-                },
-            );
-            if effect == "peek" {
-                let v = match option {
-                    "left" => Vec2::new(-w, 0.0),
-                    "right" => Vec2::new(w, 0.0),
-                    "top" => Vec2::new(0.0, -h),
-                    _ => Vec2::new(0.0, h),
-                };
-                st.offset += v * rest;
-            }
-        }
-        "blinds" | "strips" | "checkerboard" => {
-            clip(st, if option == "vertical" || option == "across" { [0.0, 0.0, e, 1.0] } else { [0.0, 0.0, 1.0, e] });
-        }
-        "split" => {
-            let half = e / 2.0;
-            clip(st, if option.starts_with("vertical") { [0.5 - half, 0.0, 0.5 + half, 1.0] } else { [0.0, 0.5 - half, 1.0, 0.5 + half] });
-        }
-        "shape" | "box" | "circle" | "diamond" => {
-            let half = e / 2.0;
-            clip(st, [0.5 - half, 0.5 - half, 0.5 + half, 0.5 + half]);
+        // A line of text slides in over the others: it is uncovered in its place.
+        "peek" if part => st.reveal = uncover(Uncover::Wipe(Side::of(option))),
+        "peek" => {
+            // From behind the box's edge: what is still past it does not show.
+            let (v, side) = match Side::of(option) {
+                Side::Left => (Vec2::new(-w, 0.0), Side::Right),
+                Side::Right => (Vec2::new(w, 0.0), Side::Left),
+                Side::Top => (Vec2::new(0.0, -h), Side::Bottom),
+                Side::Bottom => (Vec2::new(0.0, h), Side::Top),
+            };
+            st.offset += v * rest;
+            st.reveal = (rest > 0.0).then_some(Reveal { how: Uncover::Wipe(side), done: e, leaving: false });
         }
         "zoom" => {
             let s = if option == "out" { 1.0 + rest } else { e };
@@ -442,7 +591,7 @@ fn show(p: &Placed, effect: &str, option: &str, e: f64, st: &mut ShapeState) {
         }
         "swivel" => {
             // Turns two and a half times about its axis as it comes in.
-            let s = if e >= 1.0 { 1.0 } else { (e * std::f64::consts::PI * 2.5).cos().abs().max(0.02) };
+            let s = if e >= 1.0 { 1.0 } else { (e * std::f64::consts::PI * 2.5).sin().abs().max(0.02) };
             if option == "vertical" {
                 st.scale.1 *= s;
             } else {
@@ -455,35 +604,57 @@ fn show(p: &Placed, effect: &str, option: &str, e: f64, st: &mut ShapeState) {
 }
 
 /// An emphasis effect `e` of the way through.
-fn emphasis(p: &Placed, e: f64, ended: bool, st: &mut ShapeState) {
+fn emphasis(p: &Placed, e: f64, ended: bool, part: bool, made: &mut Made) {
     let a = &p.anim;
     let playing = !ended && e > 0.0;
     let wave = (e * std::f64::consts::PI).sin();
+    // A colour change of the whole shape: its fill, or its letters where it has none.
+    let object = |made: &mut Made, change: Recolor| {
+        if p.filled && !part {
+            (made.fill, made.line) = (Some(change), Some(change));
+        } else if !p.filled {
+            made.part.font = Some(change);
+        }
+    };
+    let st = &mut made.part;
     match a.effect.as_str() {
         "pulse" if playing => {
             let s = 1.0 + 0.05 * wave;
-            st.scale = (st.scale.0 * s, st.scale.1 * s);
+            st.scale = (s, s);
         }
         "teeter" if playing => st.rotate += 5.0 * (e * std::f64::consts::PI * 4.0).sin(),
-        "colorPulse" if playing && wave > 0.5 => st.tint = p.color.or(st.tint),
+        "colorPulse" if playing => object(made, Recolor::To(p.color, wave)),
         "spin" => {
-            let by = a.amount.unwrap_or(if a.option == "counterClockwise" { -360.0 } else { 360.0 });
-            st.rotate += by * e;
+            let by = a.amount.unwrap_or(360.0);
+            st.rotate += if a.option == "counterClockwise" { -by.abs() } else { by } * e;
         }
         "growShrink" => {
             let to = a.amount.unwrap_or(1.5);
             let s = 1.0 + (to - 1.0) * e;
-            match a.option.as_str() {
-                "horizontal" => st.scale.0 *= s,
-                "vertical" => st.scale.1 *= s,
-                _ => st.scale = (st.scale.0 * s, st.scale.1 * s),
-            }
+            st.scale = match a.option.as_str() {
+                "horizontal" => (s, 1.0),
+                "vertical" => (1.0, s),
+                _ => (s, s),
+            };
         }
         "transparency" => {
             let by = a.amount.unwrap_or(0.5).clamp(0.0, 1.0);
             st.opacity *= 1.0 - by * e;
         }
-        "objectColor" | "fillColor" | "complementaryColor" if e >= 0.5 => st.tint = p.color.or(st.tint),
+        "objectColor" => object(made, Recolor::To(p.color, e)),
+        "fillColor" if !part => made.fill = Some(Recolor::To(p.color, e)),
+        "lineColor" if !part => made.line = Some(Recolor::To(p.color, e)),
+        "fontColor" => st.font = Some(Recolor::To(p.color, e)),
+        "complementaryColor" => object(made, Recolor::Turn(180.0 * e)),
+        "desaturate" if !part => made.wash = Some((Wash::Grey, 0.7 * e)),
+        "darken" if !part => made.wash = Some((Wash::Black, 0.35 * e)),
+        "lighten" if !part => made.wash = Some((Wash::White, 0.35 * e)),
+        "underline" => st.underline = e,
+        "boldFlash" => st.bold = playing,
+        "wave" if playing => {
+            st.offset.y -= 0.05 * p.slide.1 * wave;
+            st.rotate -= 10.0 * (e * std::f64::consts::TAU).sin();
+        }
         _ => {}
     }
 }

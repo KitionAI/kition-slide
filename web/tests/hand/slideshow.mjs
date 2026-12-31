@@ -332,6 +332,108 @@ const list = [
       await e.setUp([{ command: 'drawing.delete', params: { ids: [red.id, blue.id] } }])
     }
   }],
+  // A slide comes in with its transition: part of the way both slides show, a step on ends it at
+  // once, and Back plays it the other way round.
+  ['show-transitions', async (e) => {
+    await prepare(e, 3)
+    const ids = (await e.inspected()).slides.map((slide) => slide.id)
+    await e.setUp([
+      { command: 'slide.background', params: { color: { rgb: '#1414DC' }, id: ids[3] } },
+      { command: 'transition.set', params: { kind: 'push', option: 'up', duration: 2000, ids: [ids[3]] } },
+      { command: 'slide.background', params: { color: { rgb: '#DC1414' }, id: ids[2] } },
+    ])
+    await e.goto(2)
+    await clickBeside(e)
+    try {
+      await press(e, 'Shift+F5', 900)
+      assert(await e.until(() => showing(e)), 'Shift+F5 starts the show on the slide')
+      /** Whether the slide is red or blue at (x, y), as parts of it. */
+      const colorAt = (x, y) =>
+        e.frame().evaluate(([x, y]) => {
+          const canvas = document.querySelector('.slides-show-slide')
+          const [r, g, b] = canvas.getContext('2d').getImageData(Math.round(x * canvas.width), Math.round(y * canvas.height), 1, 1).data
+          return r > 180 && b < 80 ? 'red' : b > 180 && r < 80 ? 'blue' : `${r} ${g} ${b}`
+        }, [x, y])
+      const both = async () => [await colorAt(0.98, 0.03), await colorAt(0.98, 0.97)].join(', ')
+      const arriving = async () => (await show(e).getAttribute('data-arriving')) === 'true'
+      assert(await e.until(async () => (await both()) === 'red, red'), 'the red slide shows')
+      await press(e, 'ArrowRight', 0)
+      assert.equal(await shown(e), 3, 'a step on goes to the next slide')
+      assert(await e.until(async () => (await arriving()) && (await both()) === 'red, blue', 60, 25), 'which comes in from below, pushing the red one up')
+      assert(await e.until(async () => !(await arriving()) && (await both()) === 'blue, blue'), 'until it is there')
+      await press(e, 'ArrowLeft', 0)
+      assert.equal(await shown(e), 2, 'Back returns to the red slide')
+      assert(await e.until(async () => (await arriving()) && (await both()) === 'red, blue', 60, 25), 'the way the blue one came')
+      assert(await e.until(async () => !(await arriving()) && (await both()) === 'red, red'), 'until the red one is there')
+      await press(e, 'ArrowRight', 200)
+      assert(await arriving(), 'the transition plays again')
+      await press(e, 'ArrowRight', 200)
+      assert(!(await arriving()), 'a step on while it plays ends it')
+      assert.equal(await shown(e), 3, 'on the same slide')
+      assert(await e.until(async () => (await both()) === 'blue, blue'), 'which shows in full')
+      await press(e, 'Escape', 600)
+    } finally {
+      if (await showing(e)) await press(e, 'Escape', 600)
+      // The other segments step through slides that come up at once.
+      await e.setUp([{ command: 'transition.set', params: { kind: 'none', ids: [ids[3]] } }])
+    }
+  }],
+  // The show goes through what is set up for it: not the hidden slides, on by itself after a slide's
+  // time, a custom show's slides in its order, and from the last to the first where it loops.
+  ['show-setup', async (e) => {
+    await prepare(e, 0)
+    const ids = (await e.inspected()).slides.map((slide) => slide.id)
+    try {
+      await e.setUp([{ command: 'slide.hide', params: { ids: [ids[1]], hidden: true } }])
+      await start(e)
+      assert.equal(await shown(e), 0, 'the show starts on the first slide')
+      await press(e, 'ArrowRight')
+      assert.equal(await shown(e), 2, 'and passes the hidden second one')
+      await press(e, 'ArrowLeft')
+      assert.equal(await shown(e), 0, 'going back too')
+      await press(e, '2', 100)
+      await press(e, 'Enter')
+      assert.equal(await shown(e), 1, 'its number still goes to it')
+      await press(e, 'Escape', 600)
+
+      await e.setUp([{ command: 'transition.timing', params: { ids: [ids[2]], advanceAfter: 900, advanceOnClick: false } }])
+      await start(e)
+      await press(e, 'ArrowRight', 0)
+      assert(await e.until(async () => (await shown(e)) === 2), 'the timed slide')
+      const at = await middle(e)
+      await e.page.mouse.click(at.x, at.y)
+      await e.wait(200)
+      assert.equal(await shown(e), 2, 'a click does not go on where the slide says so')
+      assert(await e.until(async () => (await shown(e)) === 3, 30), 'its time does')
+      await e.wait(1200)
+      assert.equal(await shown(e), 3, 'a slide without a time waits')
+      await press(e, 'Escape', 600)
+
+      await e.setUp([
+        { command: 'show.customShow', params: { name: 'Short', slides: [ids[4], ids[0]] } },
+        { command: 'show.setup', params: { customShow: 'Short', loop: true } },
+      ])
+      await start(e)
+      assert.equal(await shown(e), 4, 'a custom show starts on its first slide')
+      await press(e, 'ArrowRight')
+      assert.equal(await shown(e), 0, 'and goes on in its order')
+      await press(e, 'ArrowRight')
+      assert.equal(await shown(e), 4, 'round again after its last')
+      await press(e, 'End')
+      assert.equal(await shown(e), 0, 'End goes to its last slide')
+      await press(e, 'Home')
+      assert.equal(await shown(e), 4, 'Home to its first')
+      await press(e, 'Escape', 600)
+    } finally {
+      if (await showing(e)) await press(e, 'Escape', 600)
+      await e.setUp([
+        { command: 'show.setup', params: { customShow: null, loop: false } },
+        { command: 'show.customShow', params: { name: 'Short', delete: true } },
+        { command: 'slide.hide', params: { ids: [ids[1]], hidden: false } },
+        { command: 'transition.timing', params: { ids: [ids[2]], advanceAfter: null, advanceOnClick: true } },
+      ])
+    }
+  }],
 ]
 
 await segments('slideshow', list, (which) => open({ which }))

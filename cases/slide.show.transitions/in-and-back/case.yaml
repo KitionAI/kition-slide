@@ -1,0 +1,20 @@
+format: 1
+id: slide.show.transitions/in-and-back
+feature: slide.show.transitions
+intent: "A slide comes into the show with its transition: part of the way both slides show where the transition puts them, then the new slide alone; Back plays it the other way round, and a step on while it plays ends it at once."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/slideshow.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/slideshow.mjs, chromium, show-transitions]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-31"
