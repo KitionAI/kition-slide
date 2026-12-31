@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-imported-chinese-wrap
+feature: slide.format.paragraph
+intent: Chinese text of a presentation another program made breaks between any two characters, as its boxes were fitted, and text of a presentation made here keeps words and clauses together, after a save in either format too.
+layer: gate
+source:
+  kind: probe
+  from: a comparison of imported presentations with their reference PDFs (2026-12-30)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-text
+      filter: cjk_text_whose_styles_say_how_lines_break_fills_each_line
+  - cargo-test:
+      package: kition-slide-pptx
+      test: east_asian_breaks
+  - cargo-test:
+      package: kition-slide-kit
+      test: imported_breaks
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-30"
+timeout_s: 60

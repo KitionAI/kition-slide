@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use kition_slide_geom::{Size, emu_to_pt};
-use kition_slide_model::text::TextBody;
+use kition_slide_model::text::{ListStyle, TextBody};
 use kition_slide_model::{
     Background, Comment, CustomShow, HeaderFooter, Layout, LayoutId, LayoutType, Master, MasterId, MediaId, MediaItem, PhType, Section, ShapeId,
     ShowSettings, Slide, SlideFile, SlideId, defaults,
@@ -705,10 +705,15 @@ fn read_package(pkg: &Package) -> Result<(SlideFile, Names), PptxError> {
     {
         read_core(&d.root, &mut p.props);
     }
+    let mut ours = false;
     if let Some(r) = root_rels.first_of("extended-properties")
         && let Some(d) = pkg.xml(&r.target)
     {
         p.props.company = d.root.child("Company").map(|c| c.text()).unwrap_or_default();
+        ours = d.root.child("Application").is_some_and(|name| name.text() == crate::APPLICATION);
+    }
+    if !ours {
+        say_line_breaks(&mut p.default_text_style);
     }
     // Custom document properties, verbatim (they relate to no other part).
     if let Some(r) = root_rels.first_of("custom-properties")
@@ -1453,6 +1458,17 @@ fn read_core(root: &El, p: &mut kition_slide_model::DocProps) {
             "modified" => p.modified = t,
             _ => {}
         }
+    }
+}
+
+/// Says in a deck's own text defaults that East Asian lines break between any two characters
+/// (`eaLnBrk`, true where a file is silent), so that the boxes another program fitted to that keep
+/// their lines. A deck Kition wrote is silent where its text keeps words and clauses together.
+fn say_line_breaks(defaults: &mut ListStyle) {
+    for level in 0..9 {
+        let mut style = defaults.level(level).cloned().unwrap_or_default();
+        style.para.east_asian_line_break.get_or_insert(true);
+        defaults.set(level, style);
     }
 }
 
