@@ -314,7 +314,7 @@ features:
     paths: [crates/engine/engine/src/cmd/shape.rs, crates/engine/engine/src/sample.rs, crates/engine/engine/src/cmd/arrange.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/tools.rs, web/src/ribbon/ShapeFormatTab.tsx, web/tests/hand/first-ten-minutes.mjs, web/tests/hand/pointer.mjs]
     target: "PowerPoint"
     gap: "Save and reopen as .kslide and .pptx is proven by command for inserting preset shapes with text, moving and resizing, and rotating; the feature's other commands are covered by engine tests only. In the editor, drawing, moving, resizing, rotating, filling and outlining a shape are done by hand in the browser tests (web/tests/hand/first-ten-minutes.mjs, pointer.mjs, snap.mjs, format.mjs); flip and merge are on the ribbon without a browser test of their own, and lock, rename, alt text, quick style and set as default have no button of their own (More, or the context menu's Set as Default Shape)."
-    cases: [slide.shapes.edit/save-reopen, slide.shapes.edit/by-hand, regressions/issue-2, regressions/issue-8]
+    cases: [slide.shapes.edit/save-reopen, slide.shapes.edit/by-hand, regressions/issue-2, regressions/issue-8, regressions/issue-shape-camera]
     since: "2026-11-17"
   - id: slide.insert.objects
     title: "Insert text boxes, pictures, tables, charts, audio, video, art text, slide numbers, dates, symbols, links, smart graphics and action buttons"

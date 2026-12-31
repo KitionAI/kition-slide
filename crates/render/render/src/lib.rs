@@ -7,6 +7,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic, clippy::unimplemented, clippy::todo, clippy::unreachable)]
 #![forbid(unsafe_code)]
 
+mod camera;
 mod chart;
 mod compound;
 mod images;
@@ -844,7 +845,7 @@ impl Renderer {
     }
 
     fn geometry_shape(&mut self, ctx: &mut RenderContext, f: &Frame, rctx: &Ctx, s: &Shape, m: Affine, w: f64, h: f64, st: &ShapeState) {
-        let (geo, fades) = match self.paths.iter().find(|p| p.id == s.id) {
+        let (mut geo, fades) = match self.paths.iter().find(|p| p.id == s.id) {
             Some(pm) => morph_path::geometry(pm, s, w, h),
             None => (geom_geometry(resolve::geom(rctx, s), w, h), Vec::new()),
         };
@@ -852,12 +853,35 @@ impl Renderer {
         let (fill, fill_ph) = resolve::fill(rctx, s);
         let (line, line_ph) = resolve::line(rctx, s);
         let (effects, fx_ph) = resolve::effects(rctx, s);
+        let is_pic = matches!(s.kind, ShapeKind::Picture { .. } | ShapeKind::Opaque { preview: Some(_), .. });
+        // The shape as its camera shows it. It lies flat while its text is edited.
+        let edited = f.opts.skip_text == Some(s.id) || f.opts.editing == Some(s.id);
+        let camera = effects.as_ref().filter(|_| !edited).and_then(|e| e.raw3d.as_deref()).and_then(|raw| {
+            let camera = camera::Camera::read(raw, f.pres.slide_size.width, f.opts.drawn_scale(f.pres))?;
+            let bends = !is_pic && !matches!(s.kind, ShapeKind::Media(_)) && !matches!(fill, Some(Fill::Picture(_) | Fill::Background));
+            Some(if bends { camera } else { camera.without_perspective() })
+        });
+        let turned = camera.as_ref().and_then(|c| c.turned(m, w, h));
+        let mut sides = Vec::new();
+        if let Some(t) = &turned {
+            for path in &mut geo.paths {
+                if path.fill != FillMode::None {
+                    sides.extend(t.sides(&path.path));
+                }
+                path.path = t.bent(&path.path);
+            }
+        }
+        let m = turned.as_ref().map_or(m, |t| t.m);
+        let side = camera.as_ref().and_then(|c| c.side.as_ref()).map(|c| rctx.color(c, None)).or_else(|| match &fill {
+            Some(Fill::Solid(c)) => Some(rctx.color(c, fill_ph)),
+            Some(Fill::Gradient(g)) => g.stops.last().map(|stop| rctx.color(&stop.color, fill_ph)),
+            _ => None,
+        });
         let fits = effects.as_ref().is_none_or(|e| effects_fit(e, m, w, h));
         if !fits {
             self.skipped_effects.push(s.id);
         }
         let effects = effects.filter(|_| fits);
-        let is_pic = matches!(s.kind, ShapeKind::Picture { .. } | ShapeKind::Opaque { preview: Some(_), .. });
         let outline = geo.outline();
         // Placeholders in the editor: dashed outline and prompt, nothing else when empty.
         let empty_ph = s.ph.is_some() && s.text.as_ref().is_none_or(TextBody::is_empty) && !is_pic && !matches!(s.kind, ShapeKind::Media(_));
@@ -874,6 +898,15 @@ impl Renderer {
             ctx.set_transform(Affine::IDENTITY);
             ctx.push_layer(None, None, None, None, None);
             let _ = r;
+        }
+        // The sides of its depth, under its face.
+        if let Some(c) = side {
+            ctx.set_transform(Affine::IDENTITY);
+            for side in &sides {
+                let dim = |v: u8| (f64::from(v) * side.light).round() as u8;
+                ctx.set_paint(color(Rgba { r: dim(c.r), g: dim(c.g), b: dim(c.b), a: c.a }, 1.0));
+                ctx.fill_path(&side.path);
+            }
         }
         // Fill.
         match &s.kind {

@@ -8,6 +8,7 @@
 - A table whose style is defined in its own file is drawn in that style. It had the colours and lines of the default style.
 - The slice that stands for the second plot in a pie of pie or a bar of pie has its own colour, shadow and label ("Other" and the sum). It took the colour of another point and had no label.
 - A table's shadow, glow and reflection are drawn, and stay when a `.pptx` is saved. They were left out.
+- A shape with a 3-D rotation is drawn turned, in perspective when it has one, with the sides of its depth. It was drawn from the front. Lights, bevels and the rotation of a whole group are not drawn yet.
 
 ## 0.2.2026122913
 

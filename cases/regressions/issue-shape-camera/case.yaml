@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-shape-camera
+feature: slide.shapes.edit
+intent: A shape whose 3-D settings turn it is drawn as its camera shows it, and flat while its text is edited.
+layer: gate
+source:
+  kind: probe
+  from: a comparison of imported presentations with their reference PDFs (2026-12-30)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      filter: camera::tests
+  - cargo-test:
+      package: kition-slide-render
+      filter: a_shape_is_drawn_as_its_camera_shows_it
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-30"
+timeout_s: 60

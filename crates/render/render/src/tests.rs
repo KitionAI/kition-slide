@@ -279,6 +279,32 @@ fn a_table_is_drawn_in_the_style_its_file_defines() {
 }
 
 #[test]
+fn a_shape_is_drawn_as_its_camera_shows_it() {
+    let raw = r#"<a:scene3d xmlns:a="urn:a"><a:camera prst="perspectiveRelaxedModerately" fov="5400000"><a:rot lat="17390630" lon="0" rev="0"/></a:camera></a:scene3d><a:sp3d xmlns:a="urn:a" extrusionH="127000"/>"#;
+    let blue = [0, 0, 255, 255];
+    let deck = slide_file_with(vec![Shape {
+        id: ShapeId(620),
+        xfrm: Some(Xfrm::new(200.0, 100.0, 400.0, 200.0)),
+        fill: Some(Fill::solid(Color::rgb(kition_slide_model::Rgb(0, 0, 255)))),
+        line: Some(Line::none()),
+        effects: Some(Effects { raw3d: Some(raw.into()), ..Default::default() }),
+        ..Default::default()
+    }]);
+    let opts = RenderOpts { scale: 1.0, ..Default::default() };
+    let img = render_slide(&deck, 0, &opts);
+    // Laid back 70 degrees: a third as high, narrow behind and wide in front, its front side under it.
+    let row = |img: &Image, y: u32| (0..960).filter(|&x| img.pixel(x, y) == blue).count();
+    assert_eq!((img.pixel(400, 200), img.pixel(400, 130), img.pixel(400, 270)), (blue, [255; 4], [255; 4]));
+    let (behind, front) = (row(&img, 175), row(&img, 235));
+    assert!(behind < 370 && front > 430, "{behind} behind, {front} in front");
+    let side = img.pixel(400, 245);
+    assert!(side[2] > 150 && side[2] < 250 && side[0] == 0, "the side is a darker blue: {side:?}");
+    // While its text is edited it lies flat, where the editor's caret is.
+    let flat = render_slide(&deck, 0, &RenderOpts { edit: true, editing: Some(ShapeId(620)), ..opts });
+    assert_eq!((flat.pixel(400, 110), row(&flat, 200)), (blue, 400));
+}
+
+#[test]
 fn a_tables_shadow_and_reflection_come_from_its_filled_cells() {
     use kition_slide_model::style::{RectAlign, Reflection, Shadow};
     let draw = |effects: Effects, clear: bool| {
