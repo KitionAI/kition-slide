@@ -249,6 +249,95 @@ fn a_cells_stored_shrink_is_the_saved_result_even_when_the_text_overflows() {
 }
 
 #[test]
+fn a_table_is_drawn_in_the_style_its_file_defines() {
+    const STYLES: &str = r#"<a:tblStyleLst xmlns:a="x"><a:tblStyle styleId="{0A1B}" styleName="Plain">
+      <a:wholeTbl><a:tcStyle><a:tcBdr><a:insideH><a:ln w="50800"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></a:insideH></a:tcBdr>
+        <a:fill><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:fill></a:tcStyle></a:wholeTbl>
+      <a:firstCol><a:tcStyle><a:tcBdr/><a:fill><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:fill></a:tcStyle></a:firstCol>
+    </a:tblStyle></a:tblStyleLst>"#;
+    let mut t = Table::new(2, 2, 200.0, 50.0);
+    (t.style, t.first_col) = ("{0A1B}".into(), true);
+    let table = Shape { id: ShapeId(610), xfrm: Some(Xfrm::new(100.0, 100.0, 200.0, 100.0)), kind: ShapeKind::Table(t), ..Default::default() };
+    let mut p = slide_file_with(vec![table]);
+    let accent = kition_slide_color::SchemeExt::rgba(&p.masters[0].theme.colors, kition_slide_color::SchemeSlot::Accent1);
+    let opts = RenderOpts { scale: 1.0, ..Default::default() };
+    // A style no part defines is drawn as the default one, whose header is filled.
+    assert_eq!(render_slide(&p, 0, &opts).pixel(250, 110), [accent.r, accent.g, accent.b, 255]);
+    let part = kition_slide_model::MediaId(900);
+    p.media.push(kition_slide_model::MediaItem { id: part, data: std::sync::Arc::new(STYLES.as_bytes().to_vec()), ..Default::default() });
+    p.kept_parts.push(kition_slide_model::KeptPart {
+        name: "ppt/tableStyles.xml".into(),
+        media: part,
+        from: "presentation".into(),
+        rel_type: "http://schemas.openxmlformats.org/officeDocument/2006/relationships/tableStyles".into(),
+        ..Default::default()
+    });
+    let img = render_slide(&p, 0, &opts);
+    let (first, header, between, edge) = (img.pixel(150, 110), img.pixel(250, 110), img.pixel(250, 150), img.pixel(250, 199));
+    assert_eq!((first, header, between), ([0, 255, 0, 255], [255, 255, 255, 255], [255, 0, 0, 255]));
+    assert_eq!(edge, [255, 255, 255, 255], "no line at the table's edge");
+}
+
+#[test]
+fn a_shape_is_drawn_as_its_camera_shows_it() {
+    let raw = r#"<a:scene3d xmlns:a="urn:a"><a:camera prst="perspectiveRelaxedModerately" fov="5400000"><a:rot lat="17390630" lon="0" rev="0"/></a:camera></a:scene3d><a:sp3d xmlns:a="urn:a" extrusionH="127000"/>"#;
+    let blue = [0, 0, 255, 255];
+    let deck = slide_file_with(vec![Shape {
+        id: ShapeId(620),
+        xfrm: Some(Xfrm::new(200.0, 100.0, 400.0, 200.0)),
+        fill: Some(Fill::solid(Color::rgb(kition_slide_model::Rgb(0, 0, 255)))),
+        line: Some(Line::none()),
+        effects: Some(Effects { raw3d: Some(raw.into()), ..Default::default() }),
+        ..Default::default()
+    }]);
+    let opts = RenderOpts { scale: 1.0, ..Default::default() };
+    let img = render_slide(&deck, 0, &opts);
+    // Laid back 70 degrees: a third as high, narrow behind and wide in front, its front side under it.
+    let row = |img: &Image, y: u32| (0..960).filter(|&x| img.pixel(x, y) == blue).count();
+    assert_eq!((img.pixel(400, 200), img.pixel(400, 130), img.pixel(400, 270)), (blue, [255; 4], [255; 4]));
+    let (behind, front) = (row(&img, 175), row(&img, 235));
+    assert!(behind < 370 && front > 430, "{behind} behind, {front} in front");
+    let side = img.pixel(400, 245);
+    assert!(side[2] > 150 && side[2] < 250 && side[0] == 0, "the side is a darker blue: {side:?}");
+    // While its text is edited it lies flat, where the editor's caret is.
+    let flat = render_slide(&deck, 0, &RenderOpts { edit: true, editing: Some(ShapeId(620)), ..opts });
+    assert_eq!((flat.pixel(400, 110), row(&flat, 200)), (blue, 400));
+}
+
+#[test]
+fn a_tables_shadow_and_reflection_come_from_its_filled_cells() {
+    use kition_slide_model::style::{RectAlign, Reflection, Shadow};
+    let draw = |effects: Effects, clear: bool| {
+        let mut t = Table::new(2, 2, 200.0, 50.0);
+        t.style = "none".into();
+        for cell in t.rows.iter_mut().flat_map(|row| &mut row.cells) {
+            cell.fill = Some(Fill::solid(Color::rgb(kition_slide_model::Rgb(0, 0, 255))));
+        }
+        if clear {
+            t.cell_mut(1, 1).unwrap().fill = Some(Fill::None);
+        }
+        let frame = Some(Xfrm::new(100.0, 100.0, 200.0, 100.0));
+        let table = Shape { id: ShapeId(610), xfrm: frame, kind: ShapeKind::Table(t), effects: Some(effects), ..Default::default() };
+        render_slide(&slide_file_with(vec![table]), 0, &RenderOpts { scale: 1.0, ..Default::default() })
+    };
+    const WHITE: [u8; 4] = [255, 255, 255, 255];
+    // A shadow 20 points to the right, black: under the cells that have a fill only.
+    let shadow = Shadow { distance: 20.0, ..Shadow::new(Color::rgb(kition_slide_model::Rgb(0, 0, 0))) };
+    let img = draw(Effects { shadow: Some(shadow.clone()), ..Default::default() }, true);
+    assert_eq!((img.pixel(150, 125), img.pixel(310, 125), img.pixel(310, 175)), ([0, 0, 255, 255], [0, 0, 0, 255], WHITE));
+    // One a fifth as high stands on the edge it is aligned to: over the top or, flipped, below.
+    let low = Shadow { distance: 0.0, sy: -0.2, align: Some(RectAlign::Bottom), ..shadow };
+    let img = draw(Effects { shadow: Some(low), ..Default::default() }, false);
+    assert_eq!((img.pixel(150, 210), img.pixel(150, 230)), ([0, 0, 0, 255], WHITE));
+    // The reflection begins at the bottom edge and fades out over half the height.
+    let reflection = Reflection { start_alpha: 1.0, end_alpha: 0.0, end_pos: 0.5, ..Default::default() };
+    let img = draw(Effects { reflection: Some(reflection), ..Default::default() }, false);
+    let (near, far) = (img.pixel(150, 203), img.pixel(150, 270));
+    assert!(near[2] == 255 && near[0] < 40, "the cells' blue: {near:?}");
+    assert_eq!(far, WHITE);
+}
+
+#[test]
 fn table_rows_of_zero_height_grow_to_fit_text() {
     // pandoc and python-pptx write `<a:tr h="0">`: the stored row height is only a minimum.
     let mut t = Table::new(3, 2, 300.0, 0.0);

@@ -314,7 +314,7 @@ features:
     paths: [crates/engine/engine/src/cmd/shape.rs, crates/engine/engine/src/sample.rs, crates/engine/engine/src/cmd/arrange.rs, crates/engine/engine/src/cmd/insert.rs, crates/engine/engine/src/tools.rs, web/src/ribbon/ShapeFormatTab.tsx, web/tests/hand/first-ten-minutes.mjs, web/tests/hand/pointer.mjs]
     target: "PowerPoint"
     gap: "Save and reopen as .kslide and .pptx is proven by command for inserting preset shapes with text, moving and resizing, and rotating; the feature's other commands are covered by engine tests only. In the editor, drawing, moving, resizing, rotating, filling and outlining a shape are done by hand in the browser tests (web/tests/hand/first-ten-minutes.mjs, pointer.mjs, snap.mjs, format.mjs); flip and merge are on the ribbon without a browser test of their own, and lock, rename, alt text, quick style and set as default have no button of their own (More, or the context menu's Set as Default Shape)."
-    cases: [slide.shapes.edit/save-reopen, slide.shapes.edit/by-hand, regressions/issue-2, regressions/issue-8]
+    cases: [slide.shapes.edit/save-reopen, slide.shapes.edit/by-hand, regressions/issue-2, regressions/issue-8, regressions/issue-shape-camera]
     since: "2026-11-17"
   - id: slide.insert.objects
     title: "Insert text boxes, pictures, tables, charts, audio, video, art text, slide numbers, dates, symbols, links, smart graphics and action buttons"
@@ -336,7 +336,7 @@ features:
     paths: [crates/engine/engine/src/cmd/insert.rs]
     target: "PowerPoint"
     gap: Engine tests run these commands, but no case shows them working in the editor and surviving save and reopen.
-    cases: [regressions/issue-1, regressions/issue-line-series-colour, regressions/issue-series-needs-values, regressions/issue-secondary-value-axis, regressions/issue-scatter-x-values, regressions/issue-copied-chart-parts, regressions/issue-chart-copy-before-its-chart, regressions/issue-chart-type-reopened, slide.charts.edit/save-reopen]
+    cases: [regressions/issue-1, regressions/issue-line-series-colour, regressions/issue-series-needs-values, regressions/issue-secondary-value-axis, regressions/issue-scatter-x-values, regressions/issue-copied-chart-parts, regressions/issue-chart-copy-before-its-chart, regressions/issue-chart-type-reopened, regressions/issue-of-pie-other-slice, slide.charts.edit/save-reopen]
     since: "2026-11-17"
   - id: slide.pictures.edit
     title: "Crop, correct, reset and change pictures"
@@ -424,7 +424,7 @@ features:
     paths: [crates/engine/engine/src/cmd/format.rs, web/src/ribbon/HomeTab.tsx, crates/engine/engine/src/keys.rs, bindings/wasm/src/check.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for centring, bullets and list level; the feature's other commands are covered by engine tests only.
-    cases: [slide.format.paragraph/save-reopen, regressions/issue-6, regressions/issue-latin-token-wrap, regressions/issue-cjk-typesetting]
+    cases: [slide.format.paragraph/save-reopen, regressions/issue-6, regressions/issue-latin-token-wrap, regressions/issue-cjk-typesetting, regressions/issue-imported-chinese-wrap]
     since: "2026-11-17"
   - id: slide.design.themes
     title: "Themes, colours, fonts, background, slide size, header and footer"
@@ -490,7 +490,7 @@ features:
     paths: [crates/engine/engine/src/cmd/table.rs, crates/engine/engine/src/cmd/table/selection.rs, crates/engine/engine/src/keys.rs, crates/engine/engine/src/tools/table.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for inserting a table, setting cell text and inserting a row; the feature's other commands are covered by engine tests only.
-    cases: [slide.tables.edit/save-reopen, slide.tables.edit/whole-table, regressions/issue-new-row-look, regressions/issue-table-cell-line-endings, regressions/issue-cell-words-given-back, regressions/issue-cell-text-any-line-ending]
+    cases: [slide.tables.edit/save-reopen, slide.tables.edit/whole-table, regressions/issue-new-row-look, regressions/issue-table-cell-line-endings, regressions/issue-cell-words-given-back, regressions/issue-cell-text-any-line-ending, regressions/issue-file-table-style, regressions/issue-table-effects]
     since: "2026-11-17"
   - id: slide.review.comments
     title: "Comments and threads"

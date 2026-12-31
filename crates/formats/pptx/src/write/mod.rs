@@ -1963,7 +1963,7 @@ fn app_xml(p: &SlideFile) -> Vec<u8> {
             .a("xmlns:vt", "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"),
     );
     w.elt("Words", &stats.words.to_string());
-    w.elt("Application", "Kition Slide");
+    w.elt("Application", crate::APPLICATION);
     if let Some(f) = presentation_format(p.slide_size) {
         w.elt("PresentationFormat", f);
     }

@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-table-effects
+feature: slide.tables.edit
+intent: The shadow, glow and reflection of a table are drawn from its filled cells and survive a save as .pptx.
+layer: gate
+source:
+  kind: probe
+  from: a comparison of imported presentations with their reference PDFs (2026-12-30)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      filter: a_tables_effects_survive_a_save
+  - cargo-test:
+      package: kition-slide-render
+      filter: a_tables_shadow_and_reflection_come_from_its_filled_cells
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-30"
+timeout_s: 60

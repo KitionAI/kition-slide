@@ -2,7 +2,10 @@ use super::*;
 use kition_slide_model::{LayoutType, SlideFile, Xfrm, defaults};
 
 fn sample(text: &str, latin_break: Option<bool>, width: f64) -> (TextLayout, ParaShaped) {
-    let mut pres = SlideFile::default();
+    sample_in(SlideFile::default(), text, latin_break, width)
+}
+
+fn sample_in(mut pres: SlideFile, text: &str, latin_break: Option<bool>, width: f64) -> (TextLayout, ParaShaped) {
     let layout_id = defaults::layout_of_kind(&pres, LayoutType::TitleAndContent).unwrap();
     let mut slide = defaults::new_slide(&mut pres, layout_id);
     let mut shape = slide.shapes.remove(1);
@@ -153,4 +156,26 @@ fn cjk_dictionary_coverage() {
     assert_eq!(word_boundaries(japanese).collect::<Vec<_>>(), [0, 15, 21]);
     let thai = "\u{e17}\u{e38}\u{e01}\u{e2a}\u{e2d}\u{e07}\u{e2a}\u{e31}\u{e1b}\u{e14}\u{e32}\u{e2b}\u{e4c}";
     assert_eq!(word_boundaries(thai).collect::<Vec<_>>(), [0, thai.len()]);
+}
+
+#[test]
+fn cjk_text_whose_styles_say_how_lines_break_fills_each_line() {
+    let text =
+        "\u{4ece}\u{4e00}\u{4e2a}\u{76ee}\u{6807}\u{ff0c}\u{5230}\u{4e00}\u{4efd}\u{53ef}\u{7ee7}\u{7eed}\u{6253}\u{78e8}\u{7684}\u{4f5c}\u{54c1}";
+    let deck = |line_break| {
+        let mut pres = SlideFile::default();
+        let mut level = pres.default_text_style.level(0).cloned().unwrap_or_default();
+        level.para.east_asian_line_break = line_break;
+        pres.default_text_style.set(0, level);
+        pres
+    };
+    let (wide, _) = sample(text, None, 1000.);
+    let width = wide.lines[0].caret_x[13] + 0.1;
+    // Another program's deck gives the property in its own defaults, as true or as false.
+    for said in [true, false] {
+        let (wrapped, _) = sample_in(deck(Some(said)), text, None, width);
+        assert_eq!(ranges(&wrapped), [(0, 13), (13, 17)], "{said}");
+    }
+    let (wrapped, _) = sample_in(deck(None), text, None, width);
+    assert_eq!(ranges(&wrapped), [(0, 6), (6, 17)]);
 }

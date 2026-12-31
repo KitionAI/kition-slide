@@ -10,6 +10,7 @@
 pub mod anim;
 pub mod chart;
 pub mod defaults;
+pub mod drawingml;
 pub mod edit;
 pub mod forms;
 pub mod identity;

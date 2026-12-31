@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-file-table-style
+feature: slide.tables.edit
+intent: A table whose style is defined in its own file is drawn with that style's fills, lines and text, not as the default one.
+layer: gate
+source:
+  kind: probe
+  from: a comparison of imported presentations with their reference PDFs (2026-12-30)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-model
+      filter: table::custom::tests
+  - cargo-test:
+      package: kition-slide-render
+      filter: a_table_is_drawn_in_the_style_its_file_defines
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-30"
+timeout_s: 60

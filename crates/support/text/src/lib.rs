@@ -1302,7 +1302,10 @@ fn layout_scaled(
         let rest_w = (col_w - rest_x - mr).max(1.0);
         // Composed headlines and card titles are ordinary, bold DrawingML paragraphs.
         let balance = shape.ph.as_ref().is_some_and(|ph| ph.kind.is_title()) || p.styles.iter().all(|s| s.bold);
-        let raw = break_lines(p, first_w, rest_w, wrap, &tabs, props.default_tab.unwrap_or(72.0), first_x, rest_x, prefer_words.then_some(balance));
+        // Styles that say how East Asian lines break are another program's: DrawingML breaks between
+        // any two characters. Where none does, words and clauses stay together.
+        let words = prefer_words && props.east_asian_line_break.is_none();
+        let raw = break_lines(p, first_w, rest_w, wrap, &tabs, props.default_tab.unwrap_or(72.0), first_x, rest_x, words.then_some(balance));
         let before = if pi == 0 { 0.0 } else { spacing_pts(props.space_before, p.lead_size, reduce) };
         y += before.max(0.0) + prev_after;
         let first_line_idx = all_lines.len();
