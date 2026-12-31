@@ -84,7 +84,7 @@ the round trip even though Kition Slide doesn't model it.
 | Unknown slide-level elements (`graphicFrame` OLE, extensions, `mc:AlternateContent`) | kept | kept | Rendered as a labelled placeholder with the preview picture when present |
 | Tags, custom XML, VBA and other parts Kition does not model | tag lists read on every owner; every other part the package or the presentation names, kept | tag lists written (`ppt/tags/`); the other parts written back byte for byte, with their own relationships | Not executed; a thumbnail and digital signatures are dropped (`roundtrip.rs` `tag_lists_round_trip_on_every_owner`, `kept_parts` tests) |
 | Embedded fonts | yes (kept; uncompressed EOT parts also read as fonts) | yes (kept; the deck's own embedded fonts as uncompressed EOT parts) | Compressed (MicroType Express) parts are not drawn with (`embedded_fonts.rs`, `blip_extensions_and_embedded_fonts_survive`) |
-| Encryption (password to open) | no | no | |
+| Encryption (password to open) | yes, as Office 2007 and later do it, with the password | yes, under the password the file has | No command sets or removes a password yet (`open_password.rs`) |
 
 ### What would move the PPTX number
 

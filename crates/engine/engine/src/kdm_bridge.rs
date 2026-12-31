@@ -1724,6 +1724,7 @@ impl Session {
                     None
                 }
             };
+            st.opens_with(read.password.clone());
             st.took_in(read.kslide_extra.clone());
             st.opened = read.opened.numbered_as(&st.doc);
             st.link = Link::new(&st.doc);
@@ -1748,6 +1749,7 @@ impl Session {
             st.follow_kdm();
             clamp_text_and_cells(st);
         }
+        st.opens_with(read.password.clone());
         st.took_in(read.kslide_extra.clone());
         st.opened = read.opened.numbered_as(&Arc::new(fresh));
         st.trim_kdm();

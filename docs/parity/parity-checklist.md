@@ -88,7 +88,7 @@ Open P0 items: Start screen (new, templates/themes, recent), Contextual tabs (Sh
 | Files | Export outline / RTF | P2 | P |
 | Files | Export video (MP4) / animated GIF | P2 | P |
 | Files | Print (slides, handouts, notes, outline) | P1 | M |
-| Files | Password protection | P2 | M |
+| Files | Password protection | P2 | P |
 | Files | Reuse slides from another file | P1 | M |
 | Files | Drag and drop files onto the window (pictures onto the slide; a slide file is the host's to open) | P1 | P |
 | Files | OpenDocument .odp open/save | P2 | M |

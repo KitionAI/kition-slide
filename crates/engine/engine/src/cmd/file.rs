@@ -1,5 +1,6 @@
 //! File menu: new, open, save, export, close, properties.
 
+use kition_office_core::encryption::{self, EncryptionError};
 use kition_slide_model::{Rect, Rgba, ShapeId, SlideFile, defaults};
 use serde_json::{Value, json};
 
@@ -142,12 +143,53 @@ pub fn open_file(s: &mut Session, name: &str, path: Option<String>, bytes: &[u8]
 
 /// The document [`open_file`] opens.
 pub fn read_document(name: &str, path: Option<String>, bytes: &[u8]) -> Result<DocState> {
+    read_locked_document(name, path, bytes, None)
+}
+
+/// [`read_document`] for a file that may open only with a password, which is `password`: the document
+/// keeps it for its saves. One that the file does not need is ignored.
+pub fn read_locked_document(name: &str, path: Option<String>, bytes: &[u8], password: Option<&str>) -> Result<DocState> {
+    let package = unlocked(name, bytes, password)?;
+    let bytes = package.as_deref().unwrap_or(bytes);
     let (p, names) = read_slide_file(name, bytes)?;
     let mut st = DocState::new(p, path, document_stem(name).to_owned());
+    st.password = password.filter(|_| package.is_some()).map(encryption::Password::new);
     if let Some(names) = names {
         st.opened = Opened::read(bytes, names, st.doc.clone());
     }
     Ok(st)
+}
+
+/// The file inside one that opens only with a password, which is `password`; `None` for a file anybody
+/// opens.
+fn unlocked(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Option<Vec<u8>>> {
+    if !encryption::is_encrypted(bytes) {
+        return Ok(None);
+    }
+    encryption::decrypt(bytes, password).map(Some).map_err(|error| match error {
+        EncryptionError::PasswordRequired => EngineError::PasswordRequired(name.into()),
+        EncryptionError::WrongPassword => EngineError::WrongPassword(name.into()),
+        damaged => EngineError::Other(format!("{name} is password-protected and can't be read: {damaged}")),
+    })
+}
+
+/// Refuses a file in `format` of a presentation that opens only with a password when that format has no
+/// place for one: everybody could read it.
+pub fn keeps_password(st: &DocState, format: &str) -> Result<()> {
+    if st.password.is_none() || matches!(format, "pptx" | "potx" | "ppsx") {
+        return Ok(());
+    }
+    Err(EngineError::Other(format!(
+        "This presentation opens only with its password, and a file in the format {format} has no place for one. Save it as a PowerPoint presentation (.pptx)."
+    )))
+}
+
+/// `bytes`, the presentation `st` as a file in `format`, as that file holds them: encrypted when the
+/// presentation opens only with a password. A format that has no place for one is refused.
+pub fn locked(st: &DocState, format: &str, bytes: Vec<u8>) -> Result<Vec<u8>> {
+    let Some(password) = &st.password else { return Ok(bytes) };
+    keeps_password(st, format)?;
+    encryption::encrypt(&bytes, password.as_str()).map_err(|error| EngineError::Other(format!("the presentation was not saved: {error}")))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -428,7 +470,9 @@ fn save(s: &mut Session, p: &Value) -> Result<Value> {
     let format = str_param(p, "format").unwrap_or(format_for_path(&path));
     // The document's own file is written whatever has become of its media; a copy is not.
     let own = format == format_for_path(&path) && s.doc()?.path.as_deref() == Some(&path);
+    keeps_password(s.doc()?, format)?;
     let bytes = if own && format != "kslide" { s.own_file_bytes(format)? } else { s.document_bytes(format)? };
+    let bytes = locked(s.doc()?, format, bytes)?;
     write_file(s, "file.save", &path, &bytes)?;
     mark_saved(s, Some(path.clone()))?;
     Ok(json!({"path": path, "bytes": bytes.len()}))
@@ -444,7 +488,9 @@ fn save_as(s: &mut Session, p: &Value) -> Result<Value> {
 
 fn save_bytes_cmd(s: &mut Session, p: &Value) -> Result<Value> {
     let format = str_param(p, "format").unwrap_or("kslide");
+    keeps_password(s.doc()?, format)?;
     let bytes = s.document_bytes(format)?;
+    let bytes = locked(s.doc()?, format, bytes)?;
     Ok(json!({"data": base64_encode(&bytes), "bytes": bytes.len()}))
 }
 
@@ -925,7 +971,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
             vec![(None, pdf_bytes(&st.doc, p, pages)?)]
         }
         "mp4" => vec![(None, movie::encode(&st.doc, p, pages)?)],
-        "pptx" => vec![(None, s.copy_bytes("pptx")?)],
+        "pptx" => vec![(None, locked(st, "pptx", s.copy_bytes("pptx")?)?)],
         _ => vec![(None, save_bytes(&st.doc, "outline")?)],
     };
     let title = st.title();
@@ -974,6 +1020,7 @@ fn export(s: &mut Session, p: &Value) -> Result<Value> {
 fn save_copy(s: &mut Session, p: &Value) -> Result<Value> {
     const C: &str = "file.saveCopy";
     only_known(C, p, &["path"])?;
+    keeps_password(s.doc()?, "kslide")?;
     let bytes = s.document_bytes_now("kslide")?;
     match given(p, "path") {
         None => Ok(file_answer(&bytes, "kslide")),

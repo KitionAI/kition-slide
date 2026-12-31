@@ -352,7 +352,7 @@ fn command_failure(error: kition_slide_engine::EngineError) -> String {
         EngineError::UnknownCommand(_) => failure(CommandFailure::NotFound, error),
         EngineError::Disabled(..) | EngineError::NoDocument => failure(CommandFailure::Disabled, error),
         EngineError::BadParams { .. } => failure(CommandFailure::InvalidParams, error),
-        EngineError::Other(_) | EngineError::Internal(..) => error.to_string(),
+        EngineError::PasswordRequired(_) | EngineError::WrongPassword(_) | EngineError::Other(_) | EngineError::Internal(..) => error.to_string(),
     }
 }
 
@@ -627,7 +627,10 @@ impl SlideDocument {
         if self.premise_plan {
             return Err("a premise planning copy cannot be saved".into());
         }
-        self.session.copy_bytes(Self::format_of(Some(name))).map_err(engine_error)
+        let (state, format) = (self.state()?, Self::format_of(Some(name)));
+        cmd::file::keeps_password(state, format).map_err(engine_error)?;
+        let bytes = self.session.copy_bytes(format).map_err(engine_error)?;
+        cmd::file::locked(state, format, bytes).map_err(engine_error)
     }
 
     /// Threads on deleted slides at the time the document's own file was written.
@@ -1962,16 +1965,35 @@ impl KitDocument for SlideDocument {
     }
     /// Opens slides (`.kslide`) or a `.pptx` file.
     fn open(name: &str, bytes: &[u8]) -> Result<Self, String> {
+        Self::open_with_password(name, bytes, None).map_err(|error| error.to_string())
+    }
+
+    /// The presentation keeps the password its file opened with: its saves open only with it.
+    fn open_with_password(name: &str, bytes: &[u8], password: Option<&str>) -> Result<Self, kition_kit::OpenError> {
+        use kition_kit::OpenError::{PasswordIncorrect, PasswordRequired, Unreadable};
         served_by_host();
         // Kition Slide's own file: the document its content holds, same id, same objects (S2).
         if kdm_model::kslide::is_kslide(bytes) {
             let mut session = Session::new();
-            session.open_kslide(name, bytes, None).map_err(engine_error)?;
+            session.open_kslide(name, bytes, None).map_err(|error| Unreadable(engine_error(error)))?;
             return Ok(Self::from_session(session).of_file(name));
         }
+        let state = cmd::file::read_locked_document(name, None, bytes, password).map_err(|error| match error {
+            kition_slide_engine::EngineError::PasswordRequired(_) => PasswordRequired,
+            kition_slide_engine::EngineError::WrongPassword(_) => PasswordIncorrect,
+            unreadable => Unreadable(engine_error(unreadable)),
+        })?;
         let mut session = Session::new();
-        cmd::file::open_file(&mut session, name, None, bytes).map_err(engine_error)?;
+        session.add_document(state);
         Ok(Self::from_session(session).of_file(name))
+    }
+
+    fn file_encrypted(_name: &str, bytes: &[u8]) -> bool {
+        kition_office_core::encryption::is_encrypted(bytes)
+    }
+
+    fn encrypted(&self) -> bool {
+        self.session.active().is_some_and(|state| state.password.is_some())
     }
 
     /// A `.kslide` under a new internal id; any other file as it is (`KitTemplates 1.0` TI1).
@@ -2638,13 +2660,15 @@ impl KitDocument for SlideDocument {
         let state = self.state()?;
         // A PowerPoint package carries the document's id (S7): the KDM state's, else the one the
         // file was opened with. Kition Slide's own file is the KDM state's content (S2).
-        let format = Self::format_of(name);
+        // One with a password is only written in a format that has a place for it.
+        let format = if name.is_none() && state.password.is_some() { self.own_format } else { Self::format_of(name) };
+        cmd::file::keeps_password(state, format).map_err(engine_error)?;
         if format != self.own_format {
-            let copy = self.session.document_bytes_now(format).map_err(engine_error)?;
+            let copy = self.session.document_bytes_now(format).and_then(|bytes| cmd::file::locked(state, format, bytes)).map_err(engine_error)?;
             state.gave();
             return Ok(copy);
         }
-        let written = self.session.own_file_bytes(format).map_err(engine_error)?;
+        let written = self.session.own_file_bytes(format).and_then(|bytes| cmd::file::locked(state, format, bytes)).map_err(engine_error)?;
         state.gave();
         *self.unheld.borrow_mut() = self.session.unheld_assets(format);
         if format != "kslide" {

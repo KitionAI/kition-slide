@@ -22,6 +22,7 @@ kition-slide-geom = { workspace = true }
 kition-slide-text = { workspace = true }
 kition-slide-fonts = { workspace = true }
 kition-slide-color = { workspace = true }
+kition-office-core = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]

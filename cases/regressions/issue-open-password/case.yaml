@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-open-password
+feature: slide.file.presentations
+intent: >-
+  A PowerPoint presentation protected with a password was called no slide file, and did not open with
+  that password. It now says that it wants one, tells a wrong password from a damaged file, and opens
+  with the right one. The presentation keeps the password over edits, saves and a file another program
+  saved, and is written in no format that anybody could read, nor in a recovery file. No answer or
+  message holds a password.
+layer: gate
+dimension: [security, function]
+source: { kind: issue, from: Test of the web tools with files of other programs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: open_password }
+  - cargo-test: { package: kition-slide-engine, filter: "recovery::tests::a_presentation_with_a_password_is_kept_in_no_recovery_file" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2026-12-30"
+timeout_s: 900

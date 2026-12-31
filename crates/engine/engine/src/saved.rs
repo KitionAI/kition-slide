@@ -5,6 +5,7 @@
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
 
+use kition_office_core::encryption::Password;
 use kition_slide_model::SlideFile;
 
 use crate::DocState;
@@ -17,6 +18,8 @@ pub(crate) type Entries = Arc<Vec<(String, Vec<u8>)>>;
 struct Given {
     doc: Arc<SlideFile>,
     entries: Entries,
+    /// The password the bytes were encrypted with.
+    password: Option<Password>,
 }
 
 /// What is known of the saves of a presentation beside [`DocState::saved_doc`], what its file holds.
@@ -39,6 +42,9 @@ pub(crate) struct Saves {
     /// The entries the file has, where they are not the presentation's ([`DocState::kslide_extra`]): a
     /// save given before the file was read again reached it.
     entries: Option<Entries>,
+    /// The file opens with another password than the presentation's ([`DocState::password`]): a save given
+    /// before the file was read again reached it.
+    other_password: bool,
     /// No file holds what [`DocState::saved_doc`] is (a recovered presentation).
     no_file: bool,
 }
@@ -46,7 +52,7 @@ pub(crate) struct Saves {
 impl DocState {
     /// Whether the presentation has changes its file does not, or may not have.
     pub fn is_dirty(&self) -> bool {
-        self.saves.no_file || self.saves.entries.is_some() || !Arc::ptr_eq(&self.doc, &self.saved_doc) || !self.known()
+        self.saves.no_file || self.saves.entries.is_some() || self.saves.other_password || !Arc::ptr_eq(&self.doc, &self.saved_doc) || !self.known()
     }
 
     /// Whether a file holds [`DocState::saved_doc`]: none holds a recovered presentation until it is saved.
@@ -63,12 +69,15 @@ impl DocState {
 
     /// Whether what a save gave is what the file holds.
     fn filed(&self, given: &Given) -> bool {
-        self.saves.entries.is_none() && Arc::ptr_eq(&given.doc, &self.saved_doc) && Arc::ptr_eq(&given.entries, &self.kslide_extra)
+        self.saves.entries.is_none()
+            && given.password == self.password
+            && Arc::ptr_eq(&given.doc, &self.saved_doc)
+            && Arc::ptr_eq(&given.entries, &self.kslide_extra)
     }
 
     /// A save gave the host the bytes of the presentation as it is now.
     pub fn gave(&self) {
-        let now = Given { doc: self.doc.clone(), entries: self.kslide_extra.clone() };
+        let now = Given { doc: self.doc.clone(), entries: self.kslide_extra.clone(), password: self.password.clone() };
         if let Some(earlier) = self.saves.given.replace(Some(now)).or_else(|| self.saves.given_before.take()) {
             let kind = if self.filed(&earlier) { &self.saves.repeated } else { &self.saves.superseded };
             kind.set(true);
@@ -79,8 +88,9 @@ impl DocState {
     pub fn mark_saved(&mut self) {
         let given = self.saves.given.take().or_else(|| self.saves.given_before.take());
         let entries = given.as_ref().map(|given| given.entries.clone()).filter(|entries| *entries != self.kslide_extra);
+        let other_password = given.as_ref().is_some_and(|given| given.password != self.password);
         let changed_since = given.map(|given| given.doc).filter(|given| !self.holds(given));
-        self.saves = Saves { parted: self.saves.parted || changed_since.is_some(), entries, ..Saves::default() };
+        self.saves = Saves { parted: self.saves.parted || changed_since.is_some(), entries, other_password, ..Saves::default() };
         self.saved_doc = changed_since.unwrap_or_else(|| self.doc.clone());
         self.opened.saved();
     }
@@ -100,6 +110,15 @@ impl DocState {
         }
     }
 
+    /// The file, read again, opens with `password` now, or without one: so does the next save. The bytes
+    /// given before are of another file, and may yet be written over this one.
+    pub(crate) fn opens_with(&mut self, password: Option<Password>) {
+        if self.password != password {
+            self.saves.superseded.set(self.saves.superseded.get() || self.saves.repeated.take());
+            self.password = password;
+        }
+    }
+
     /// The file was read again, and the presentation is what it holds, `entries` those beside it. The
     /// answer to a save under way is still about the bytes that gave: until it comes, they may yet be
     /// written over what was read, and so may those of a save another one followed.
@@ -110,8 +129,8 @@ impl DocState {
         }
         let given = self.saves.given.take().or_else(|| self.saves.given_before.take());
         let given = given.map(|given| {
-            let same = given.entries == self.kslide_extra && self.holds(&given.doc);
-            if same { Given { doc: self.doc.clone(), entries: self.kslide_extra.clone() } } else { given }
+            let same = given.password == self.password && given.entries == self.kslide_extra && self.holds(&given.doc);
+            if same { Given { doc: self.doc.clone(), entries: self.kslide_extra.clone(), ..given } } else { given }
         });
         let repeated = self.saves.repeated.get();
         let another = repeated && (other_entries || !self.holds(&self.saved_doc));

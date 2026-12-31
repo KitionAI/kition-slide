@@ -48,6 +48,7 @@ impl SlideDocument {
         Arc::make_mut(&mut copied.doc).next_id = state.doc.next_id;
         copied.saved_doc = copied.doc.clone();
         copied.path.clone_from(&state.path);
+        copied.password.clone_from(&state.password);
         session.set_comment_only(self.session.comment_only().map(str::to_owned));
         session.prefs = self.session.prefs.clone();
         session.clipboard = self.session.clipboard.clone();

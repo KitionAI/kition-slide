@@ -47,13 +47,14 @@ pub fn discard(dir: &Path, uid: u64) {
     let _ = std::fs::remove_file(m);
 }
 
-/// Write entries for the unsaved slides (and drop those of saved ones). Returns how many
+/// Write entries for the unsaved slides (and drop those of saved ones, and of those with a password). Returns how many
 /// were written.
 pub fn save(s: &Session, dir: &Path) -> Result<usize> {
     std::fs::create_dir_all(dir).map_err(|e| EngineError::Other(format!("{}: {e}", dir.display())))?;
     let mut n = 0;
     for d in s.documents() {
-        if !d.is_dirty() {
+        // One that opens only with a password is left in no file anybody could read.
+        if !d.is_dirty() || d.password.is_some() {
             discard(dir, d.uid);
             continue;
         }
@@ -146,6 +147,20 @@ mod tests {
         assert_eq!(save(&s, &dir).unwrap(), 1);
         let path = dir.join("saved.kslide");
         s.execute("file.saveAs", &json!({"path": path.to_string_lossy()})).unwrap();
+        assert!(list(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Regression (issue-open-password): everybody could read what is kept for a crash.
+    #[test]
+    fn a_presentation_with_a_password_is_kept_in_no_recovery_file() {
+        let dir = temp("recovery-password");
+        let mut s = Session::new();
+        s.execute("file.new", &json!({})).unwrap();
+        s.execute("slide.new", &json!({"layout": "blank"})).unwrap();
+        assert_eq!(save(&s, &dir).unwrap(), 1);
+        s.doc_mut().unwrap().password = Some(kition_office_core::encryption::Password::new("tide"));
+        assert_eq!(save(&s, &dir).unwrap(), 0);
         assert!(list(&dir).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

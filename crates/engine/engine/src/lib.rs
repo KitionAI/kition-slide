@@ -58,6 +58,12 @@ pub enum EngineError {
     NoDocument,
     #[error("{0}")]
     Other(String),
+    /// The file opens only with a password, and none was given.
+    #[error("{0} is password-protected. It opens only with its password.")]
+    PasswordRequired(String),
+    /// The password given does not open the file.
+    #[error("the password does not open {0}")]
+    WrongPassword(String),
     #[error("internal error in `{0}` (the slide was kept as it was): {1}")]
     Internal(String, String),
 }
@@ -321,6 +327,9 @@ pub struct DocState {
     /// The entries the `.kslide` file the slides were opened from had that this build does not
     /// know, written back with them.
     pub kslide_extra: saved::Entries,
+    /// The password the file the slides were opened from opens with, which its saves are encrypted with
+    /// ([`cmd::file::locked`]); `None` for a file anybody opens.
+    pub password: Option<kition_office_core::encryption::Password>,
     /// The PowerPoint file the slides were opened from, for a save over it ([`opened`]).
     pub opened: opened::Opened,
 }
@@ -346,6 +355,7 @@ impl DocState {
             carets: std::collections::HashMap::new(),
             preedit: None,
             kslide_extra: saved::Entries::default(),
+            password: None,
             opened: opened::Opened::default(),
             uid: NEXT_UID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
             title,
@@ -658,6 +668,7 @@ impl Session {
             carets: st.carets.clone(),
             preedit: st.preedit.clone(),
             kslide_extra: st.kslide_extra.clone(),
+            password: st.password.clone(),
             opened: opened::Opened::default(),
         });
         copy.active = Some(0);
