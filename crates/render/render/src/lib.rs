@@ -1703,8 +1703,10 @@ fn emoji(ctx: &mut RenderContext, runs: &[kition_slide_text::GlyphRun], m: Affin
     }
 }
 
-/// Draws glyph `gid` of `run` when it is a picture in colours of its own (an emoji), faded by `alpha`.
+/// Draws glyph `gid` of `run` when it is a picture in colours of its own (an emoji), faded by `alpha` and as
+/// far as the text's colour is.
 fn colour_glyph(ctx: &mut RenderContext, run: &kition_slide_text::GlyphRun, gid: u32, at: Affine, alpha: f64) {
+    let alpha = alpha * f64::from(run.color.a) / 255.0;
     if alpha <= 0.0 || !run.face.is_in_colour(gid) {
         return;
     }

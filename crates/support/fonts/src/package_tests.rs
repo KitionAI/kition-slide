@@ -43,7 +43,7 @@ fn a_font_to_come_measures_as_its_file_does() {
 fn a_radical_is_drawn_with_the_ideograph_it_looks_like() {
     let db = FontDb::with_font_dirs(Vec::new());
     db.set_system_fallback(false);
-    db.keep_and_add(|_| true, to_come());
+    db.keep_and_add(|_| false, to_come());
     let (radicals, ideographs) = ("\u{2f45}\u{2f2f}\u{2ed3}", "\u{65b9}\u{5de5}\u{957f}");
     let droid = PACKAGE.iter().position(|shipped| shipped.font.family == "Droid Sans Fallback").unwrap();
     let set = |text: &str| {
@@ -98,7 +98,7 @@ fn a_guess_leaves_marks_and_joiners_no_room() {
 fn emoji_are_drawn_in_colour_by_a_font_of_the_kit() {
     let db = FontDb::with_font_dirs(Vec::new());
     db.set_system_fallback(false);
-    db.keep_and_add(|_| true, to_come());
+    db.keep_and_add(|_| false, to_come());
     let inter = db.face("Inter", "Regular");
     let picked = |cluster: &str| {
         let cluster: Vec<char> = cluster.chars().collect();
