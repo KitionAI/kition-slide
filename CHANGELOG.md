@@ -6,13 +6,16 @@
 - Radicals of Chinese characters (such as U+2F08), which text copied out of a PDF often holds for the characters that look the same, are drawn with those characters, in PDFs too.
 - Emoji are drawn, in colour, on slides, in pictures and in PDFs, whatever fonts the computer has; they were empty boxes where it has none. So are signs such as ✉ and ⚙.
 - `check` names the characters of a slide no font here has (`slide.missing-glyph`): each is drawn as an empty box.
-- A presentation can be read as soon as its editor is there. Its text is drawn with the fonts of the system, in the place it will have, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
-- `drawing.insert` names what an object of its `kind` does not take: `chart` without `kind: "chart"`, and the text, the look or the place of a shape on a chart, a table or a picture. Nothing is inserted then.
 - Chinese text of a presentation another program made breaks between any two characters, so its lines end where that program ends them and stay in their boxes. It was broken between words and clauses, which took more lines. A presentation made in Kition Slide keeps words and clauses together, as before.
 - A table whose style is defined in its own file is drawn in that style. It had the colours and lines of the default style.
 - The slice that stands for the second plot in a pie of pie or a bar of pie has its own colour, shadow and label ("Other" and the sum). It took the colour of another point and had no label.
 - A table's shadow, glow and reflection are drawn, and stay when a `.pptx` is saved. They were left out.
 - A shape with a 3-D rotation is drawn turned, in perspective when it has one, with the sides of its depth. It was drawn from the front. Lights, bevels and the rotation of a whole group are not drawn yet.
+
+## 0.2.2026123007
+
+- A presentation can be read as soon as its editor is there. Its text is drawn with the fonts of the system, in the place it will have, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
+- `drawing.insert` names what an object of its `kind` does not take: `chart` without `kind: "chart"`, and the text, the look or the place of a shape on a chart, a table or a picture. Nothing is inserted then.
 
 ## 0.2.2026122913
 
