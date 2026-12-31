@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2026123020
+
 - A PowerPoint presentation that opens only with a password opens here with it, and stays under that password over edits, saves and a file another program saved. The editor asks for the password and tells a wrong one from a damaged file.
 - Radicals of Chinese characters (such as U+2F08), which text copied out of a PDF often holds for the characters that look the same, are drawn with those characters, in PDFs too.
 - Emoji are drawn, in colour, on slides, in pictures and in PDFs, whatever fonts the computer has; they were empty boxes where it has none.
