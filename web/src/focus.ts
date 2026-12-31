@@ -5,7 +5,7 @@
  * ended, a menu row that went away with its menu, a closed dialog or a field's Enter all used to
  * leave the focus on the page's `<body>`, and then no key worked until the slide was clicked.
  */
-import { useEffect } from 'react'
+import { useEffect, type RefObject } from 'react'
 
 /** kit-editor's frame: it holds the keyboard when no control in it does. */
 export function editorRoot(): HTMLElement | null {
@@ -111,4 +111,39 @@ export function useKeyboardFallback() {
       document.removeEventListener('focusout', focusOut)
     }
   }, [])
+}
+
+/**
+ * A list beside the slide keeps the keyboard a person gave it (a press on a row, Tab). With an
+ * object selected the frame's text field takes the keyboard after every press and every change of
+ * the selection, so that typing goes to the slide; from the list, Delete and the arrows would then
+ * act on the object instead of on the row. The list has it until a press or the focus goes
+ * elsewhere, or text on the slide is edited.
+ */
+export function useListKeyboard(list: RefObject<HTMLElement | null>, editingText: boolean) {
+  useEffect(() => {
+    if (editingText) {
+      if (list.current && document.activeElement === list.current) focusEditor(true)
+      return
+    }
+    let held = document.activeElement === list.current && list.current !== null
+    const take = () => {
+      if (list.current && document.activeElement !== list.current) list.current.focus({ preventScroll: true })
+    }
+    const focusIn = (event: FocusEvent) => {
+      const { target } = event
+      if (target === list.current) held = true
+      else if (!(target instanceof Element && target.classList.contains('kui-text-sink'))) held = false
+      if (held) take()
+    }
+    const down = (event: PointerEvent) => {
+      if (!(event.target instanceof Node && list.current?.contains(event.target))) held = false
+    }
+    document.addEventListener('focusin', focusIn)
+    window.addEventListener('pointerdown', down, true)
+    return () => {
+      document.removeEventListener('focusin', focusIn)
+      window.removeEventListener('pointerdown', down, true)
+    }
+  }, [list, editingText])
 }

@@ -20,11 +20,13 @@ pub mod guard;
 pub mod ime;
 pub mod kdm_bridge;
 pub mod keys;
+pub mod motion;
 pub mod opened;
 pub mod reach;
 pub mod recovery;
 pub mod sample;
 mod saved;
+pub mod sounds;
 mod stored;
 pub mod tools;
 

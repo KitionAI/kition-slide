@@ -3,7 +3,7 @@
 > **Compared with:** Microsoft PowerPoint
 
 Transitions and animations are what make a slide a slide, and the part of PowerPoint people
-notice first when it's missing. Estimated readiness: Transitions ~80%, Animations ~65%. Each
+notice first when it's missing. Estimated readiness: Transitions ~95%, Animations ~80%. Each
 feature's status is in [target-app-parity.md](target-app-parity.md); gaps are in [gaps.md](../gaps.md).
 
 The scores below are the data model's breadth (every kind the model carries and round-trips
@@ -27,8 +27,8 @@ three groups, with its Effect Options. All 48 round-trip through PPTX
 |---|---|---|
 | Effect Options per transition | yes | yes |
 | Duration, advance on click / after time, Apply To All | yes | yes |
-| Transition sounds | yes | **no** (the model has the field; no picker, no playback) |
-| Preview in the editor | yes | **no** (not rendered by the web editor yet) |
+| Transition sounds | yes | yes: 16 sounds of the kit's own or a file, played by the show and in the movie; no "stop previous sound", no "loop until next sound" |
+| Preview in the editor | yes | yes: on the canvas, as a transition or an option is chosen and by the Preview button |
 | Morph: objects move, resize, recolour | yes | yes |
 | Morph: Words and Characters | yes | yes |
 | Morph: geometry (circle to star) | yes | yes |
@@ -53,14 +53,14 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 |---|---|---|
 | Start On Click / With Previous / After Previous, duration, delay | yes | yes |
 | Effect Options (direction, sequence by paragraph) | yes | yes |
-| Effect dialog: sound, after-animation dim/hide, animate text by word/letter, smooth start/end, bounce end, repeat, rewind | yes | partly (no dimming to a colour) |
+| Effect dialog: sound, after-animation dim/hide, animate text by word/letter, smooth start/end, bounce end, repeat, rewind | yes | yes, in the pane below the list |
 | By-paragraph text builds, sub-bullets follow parents | yes | yes |
 | Triggers (on click of a shape) | yes | yes |
 | Triggers on a media bookmark | yes | no |
 | Animation Painter | yes | yes |
 | Animation Pane: list, reorder, remove | yes | yes |
-| Animation Pane: advanced timeline (bars you drag) | yes | **no** |
-| Preview in the editor (current effect, from selected) | yes | partly: Preview opens the slide in Reading View, which plays its animations click by click from the first |
+| Animation Pane: advanced timeline (bars you drag) | yes | yes: the bar sets the delay, its end the duration |
+| Preview in the editor (current effect, from selected) | yes | yes: on the canvas, as an effect or an option is chosen (AutoPreview), by the Preview button, and Play From in the pane |
 | Played in the slide show | yes | yes: click steps, With/After Previous, delays, repeats, rewind, smooth start and end, bounce end, triggers, builds by paragraph, word and letter |
 | Motion path editing (edit points, reverse, lock) | yes | partly (no edit points) |
 | Multiple animations on one object | yes | yes |
@@ -82,4 +82,5 @@ way from before and after, and from its other options.
 | Pulse, Teeter, Spin, Grow/Shrink, Transparency, Object/Fill/Line/Font/Complementary Color, Color Pulse, Darken, Lighten, Desaturate, Underline, Bold Flash, Wave | the effect; a colour change of a shape without a fill is its text's |
 | Motion paths | the path, walked by its length |
 | A paragraph, a word or a letter of a text build | the effect on it, one after another |
-| Sounds, media Play/Pause/Stop, dim after | not played |
+| Dim, hide and hide on the next click after an animation | the object takes the colour or goes |
+| Sounds and media Play/Pause/Stop | played by the show and mixed into the movie; a playing video lies over the slide |

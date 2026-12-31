@@ -246,9 +246,13 @@ pub struct Animation {
     pub preset_id: Option<u32>,
     #[serde(skip)]
     pub preset_subtype: Option<u32>,
-    /// After animation: dim to colour, hide, hide on next click.
+    /// What happens after the animation, one of [`AFTER`]: `hide`, or on the next click
+    /// `hideOnNextClick` or `dim` (it takes [`Animation::after_color`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub after: Option<String>,
+    /// The colour `dim` goes to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after_color: Option<crate::style::Color>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sound: Option<crate::MediaId>,
     pub smooth_start: f64,
@@ -279,6 +283,7 @@ impl Default for Animation {
             preset_id: None,
             preset_subtype: None,
             after: None,
+            after_color: None,
             sound: None,
             smooth_start: 0.0,
             smooth_end: 0.0,
@@ -287,6 +292,9 @@ impl Default for Animation {
         }
     }
 }
+
+/// The words [`Animation::after`] takes.
+pub const AFTER: [&str; 3] = ["dim", "hide", "hideOnNextClick"];
 
 /// The numbers of spokes the Wheel effects (`wheel`, `wheelOut`) take.
 pub const WHEEL_SPOKES: [u32; 5] = [1, 2, 3, 4, 8];

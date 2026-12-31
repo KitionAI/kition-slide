@@ -206,3 +206,48 @@ fn the_steps_say_what_media_does() {
         assert_eq!(cues, vec![(1, 300.0, kind)]);
     }
 }
+
+#[test]
+fn a_preview_plays_the_chosen_ones_without_a_click() {
+    let of = |effect: &str, start, trigger| Animation { start, trigger, ..anim(AnimClass::Emphasis, effect, "") };
+    let mut p = deck(anim(AnimClass::Entrance, "fade", ""));
+    std::sync::Arc::make_mut(&mut p.slides[0]).animations.extend([
+        of("spin", AnimStart::OnClick, None),
+        of("growShrink", AnimStart::WithPrevious, None),
+        Animation { repeat: u32::MAX, ..of("pulse", AnimStart::OnClick, Some(ShapeId(1))) },
+    ]);
+    // All of them: one step, and the trigger's too, once.
+    let all = Playback::preview(&p, 0, &[0, 1, 2, 3]);
+    assert_eq!(all.steps().len(), 1);
+    assert_eq!((all.steps()[0].trigger, all.steps()[0].loops, all.steps()[0].length_ms), (None, false, 3000.0));
+    let when: Vec<_> = all.times().iter().map(|t| (t.animation, t.begin_ms, t.length_ms)).collect();
+    assert_eq!(when, vec![(0, 0.0, 1000.0), (1, 1000.0, 1000.0), (2, 1000.0, 1000.0), (3, 2000.0, 1000.0)]);
+    let at = |playback: &Playback, ms| playback.states(&Moment { done: &[], playing: Some((0, ms)) }).get(&ShapeId(1)).cloned().unwrap_or_default();
+    assert_eq!(at(&all, 500.0).opacity, 0.5);
+    // Without the entrance the shape is there from the start.
+    let some = Playback::preview(&p, 0, &[1, 2]);
+    assert_eq!(some.times().iter().map(|t| (t.animation, t.begin_ms)).collect::<Vec<_>>(), vec![(1, 0.0), (2, 0.0)]);
+    let half = at(&some, 500.0);
+    assert!(half.visible && half.opacity == 1.0 && half.rotate == 180.0, "{half:?}");
+    assert!(Playback::preview(&p, 0, &[]).is_empty() && Playback::preview(&p, 0, &[9]).is_empty());
+}
+
+#[test]
+fn a_shape_dims_or_hides_on_the_next_click() {
+    let grey = Color::from(Rgba::rgb(200, 200, 200));
+    for (after, seen) in [(None, true), (Some("hide"), false), (Some("hideOnNextClick"), true), (Some("dim"), true)] {
+        let first = Animation { after: after.map(Into::into), after_color: Some(grey.clone()), ..anim(AnimClass::Emphasis, "pulse", "") };
+        let mut p = deck(first);
+        std::sync::Arc::make_mut(&mut p.slides[0]).animations.push(Animation { shape: ShapeId(7), ..anim(AnimClass::Emphasis, "spin", "") });
+        let other = Shape { id: ShapeId(7), xfrm: Some(Xfrm::new(20.0, 20.0, 50.0, 50.0)), ..Default::default() };
+        std::sync::Arc::make_mut(&mut p.slides[0]).shapes.push(other);
+        let playback = Playback::new(&p, 0);
+        let state = |done: &[usize]| playback.states(&Moment { done, playing: None })[&ShapeId(1)].clone();
+        // Played: only `hide` shows at once. The next click does the others.
+        assert_eq!(state(&[0, 1]).visible, seen, "{after:?}");
+        assert!(state(&[0, 1]).fill.is_none());
+        let next = state(&[0, 1, 2]);
+        assert_eq!(next.visible, !matches!(after, Some("hide" | "hideOnNextClick")), "{after:?}");
+        assert_eq!(next.fill.map(|fill| fill.of(Rgba::rgb(40, 90, 200))), (after == Some("dim")).then_some(Rgba::rgb(200, 200, 200)), "{after:?}");
+    }
+}

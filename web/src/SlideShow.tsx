@@ -5,6 +5,8 @@ import type { SlideShowOptions } from './useSlideView'
 import { useSlides } from './slides'
 import { readShowPlan, type ShowPlan } from './showPlan'
 import { mainSteps, SlidePlayer, type Played } from './slidePlayer'
+import { MotionSounds } from './motionSounds'
+import { ShowMedia } from './showMedia'
 import { CanvasMenu } from './ContextMenu'
 import type { MenuEntry, MenuModel } from './contextMenus'
 import { wheelNotches } from './zoom'
@@ -36,10 +38,12 @@ type Screen = 'black' | 'white' | null
  * and a step on while one plays ends it at once; back takes the last played step away; a slide gone
  * back to shows fully built. A click on a shape that triggers animations plays its next step. A slide
  * with a time of its own goes on by itself once that has passed (its clicks' steps play first), and
- * one that does not go on by a click waits for a key, the bar or its time.
+ * one that does not go on by a click waits for a key, the bar or its time. The sounds of transitions
+ * and animations play with them, and the slide's audio and video as `ShowMedia` plays them: a click
+ * on one of these plays or pauses it.
  */
 export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: KitEngine; from: number; slides: number; onEnd: (last: number) => void; hint: string; options: SlideShowOptions }) {
-  const { query, run, t, facts } = useSlides()
+  const { query, run, t, facts, assets } = useSlides()
   /** The slide shown, from 0; `slides` is the end screen. */
   const [index, setIndex] = useState(from)
   const [screen, setScreen] = useState<Screen>(null)
@@ -53,6 +57,8 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
   const entered = useRef(performance.now())
   /** Plays the shown slide on the canvas. */
   const player = useRef<SlidePlayer | null>(null)
+  /** Plays the shown slide's audio and video over it. */
+  const media = useRef<ShowMedia | null>(null)
   const [plan, setPlan] = useState<ShowPlan | null>(null)
   /** Where the shown slide is in the plan's slides, or -1 off them (a slide gone to by its number). */
   const place = useRef(-1)
@@ -186,6 +192,9 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     return () => { stale = true }
   }, [beside, doc, index, options.presenter, plan, query, slides])
 
+  // The audio and video of the slides ahead, which the engine is handed as slides are shown.
+  useEffect(() => void assets?.arrive().catch(() => 0), [assets])
+
   // What the show goes through; it starts on the first of these, or on the slide asked for.
   useEffect(() => {
     let stale = false
@@ -203,7 +212,20 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     }
   }, [doc, from, slides])
 
+  // What the show plays besides the slides' pictures, once it is known how it goes.
+  const controlled = plan?.showMediaControls
+  const narrated = plan?.withoutNarration === false
   useEffect(() => {
+    if (controlled === undefined || !stage.current || !canvas.current) return
+    const clips = new ShowMedia(doc, stage.current, canvas.current, { controls: controlled, narration: narrated, label: t('motion.playClip') })
+    media.current = clips
+    return () => {
+      clips.close()
+      media.current = null
+    }
+  }, [controlled, doc, narrated, t])
+  useEffect(() => {
+    const sounds = new MotionSounds(doc)
     const full = Math.round(Math.min(window.screen.width, 3840) * Math.min(window.devicePixelRatio || 1, 2))
     const playing = new SlidePlayer(doc, () => canvas.current, full, () => {
       const { done } = playing.shown
@@ -213,10 +235,16 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
         arriving: playing.arriving,
         settled: playing.moving ? 0 : playing.since,
       })
+    }, {
+      opening: () => media.current?.leave(),
+      entered: (slide, playback) => media.current?.enter(slide, playback),
+      sound: (id) => sounds.play(id),
+      cue: (cue) => (cue.sound !== undefined ? sounds.play(cue.sound) : media.current?.cue(cue)),
     })
     player.current = playing
     return () => {
       playing.close()
+      sounds.close()
       player.current = null
     }
   }, [doc])
@@ -393,6 +421,11 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     if (step !== undefined) return player.current?.play(step)
     advance('click')
   }
+
+  // The end screen: the last slide's clips are over with it.
+  useEffect(() => {
+    if (index >= slides) media.current?.leave()
+  }, [index, slides])
 
   const atEnd = index >= slides
   // Nothing before the shown slide in the show.

@@ -14,6 +14,8 @@
  */
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
 import { Panel, RenameField, isMac, useReadOnly } from '@kition/base/editor'
+import { StarIcon } from '@kition/tessera/icons/react'
+import { useMovingSlides } from './motion'
 import { useSlides } from './slides'
 import { ThumbMarkers } from './CommentMarkers'
 import { CanvasMenu } from './ContextMenu'
@@ -69,6 +71,8 @@ export function SlidesPanel({ canvasRegion }: { canvasRegion?: RefObject<HTMLDiv
     active: view.mode !== 'outline' && change.gesture !== true,
     reuseLarger: view.mode === 'normal',
   })
+  /** The slides with a transition or animations: a star under their number plays them on the canvas. */
+  const moving = useMovingSlides()
   const [menu, setMenu] = useState<Menu | null>(null)
   /** The section being named (its index), while its name is a text field. */
   const [naming, setNaming] = useState<{ section: number; at: number } | null>(null)
@@ -315,7 +319,28 @@ export function SlidesPanel({ canvasRegion }: { canvasRegion?: RefObject<HTMLDiv
                 }}
                 data-testid={`slides-slide-${index}`}
               >
-                <span className="slides-slide-number">{index + 1}</span>
+                <span className="slides-slide-number">
+                  {index + 1}
+                  {id != null && moving.has(id) ? (
+                    <button
+                      type="button"
+                      className="slides-slide-star"
+                      tabIndex={-1}
+                      aria-label={t('motion.playSlide')}
+                      title={t('motion.playSlide')}
+                      onPointerDown={(event) => event.stopPropagation()}
+                      onDoubleClick={(event) => event.stopPropagation()}
+                      onClick={() => {
+                        if (index !== current) go(index)
+                        if (view.mode !== 'normal') view.setMode('normal')
+                        view.play(index, { transition: true, animations: 'all' })
+                      }}
+                      data-testid={`slides-slide-star-${index}`}
+                    >
+                      <StarIcon size={11} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </span>
                 {view.mode === 'outline' ? (
                   <div className="slides-outline-text">{(outline[index]?.length ? outline[index] : [facts.slides[index]?.title ?? t('slideOf', { slide: index + 1, slides: count })]).map((text, line) => <p key={line}>{text}</p>)}</div>
                 ) : (

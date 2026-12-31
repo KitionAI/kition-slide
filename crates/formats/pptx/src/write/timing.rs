@@ -1,7 +1,9 @@
 //! Transitions and the animation timing tree.
 
+use std::collections::HashMap;
+
 use kition_slide_model::anim::{AnimClass, AnimStart, Animation, TextBuild, Transition};
-use kition_slide_model::{Shape, ShapeKind, find_shape};
+use kition_slide_model::{MediaId, Shape, ShapeKind, find_shape};
 
 use super::shapes::IdMap;
 use super::{Exp, Out};
@@ -108,6 +110,8 @@ pub(crate) fn transition_fragment(w: &mut W, t: &Transition, sound: Option<&str>
 /// One effect to write (an animation, or one paragraph of a by-paragraph build).
 struct Eff<'a> {
     a: &'a Animation,
+    /// The relationship of its sound.
+    sound: Option<&'a str>,
     spid: u32,
     start: AnimStart,
     paragraph: Option<u32>,
@@ -115,7 +119,8 @@ struct Eff<'a> {
     grp: Option<u32>,
 }
 
-struct Ids(u32);
+/// The next free node id, and whether the tree may say how an effect bounces (`p14`).
+struct Ids(u32, bool);
 
 impl Ids {
     fn next(&mut self) -> u32 {
@@ -139,9 +144,14 @@ fn tgt(w: &mut W, spid: u32, para: Option<u32>) {
     w.close("p:tgtEl");
 }
 
+/// How much of its time the effect bounces at its end, in thousandths of a percent.
+fn bounce(ids: &Ids, a: &Animation) -> Option<i64> {
+    (ids.1 && a.bounce_end > 0.0).then(|| (a.bounce_end.clamp(0.0, 1.0) * 100_000.0).round() as i64)
+}
+
 fn cbhvr(w: &mut W, ids: &mut Ids, e: &Eff, dur: u32, delay: Option<u32>, attrs: &[&str], additive: Option<&str>) {
     w.open("p:cBhvr", A::new().o("additive", additive));
-    let a = A::new().a("id", ids.next()).a("dur", dur.max(1)).a("fill", "hold");
+    let a = A::new().a("id", ids.next()).a("dur", dur.max(1)).a("fill", "hold").o("p14:bounceEnd", bounce(ids, e.a).filter(|_| dur > 1));
     match delay {
         Some(d) => {
             w.open("p:cTn", a);
@@ -417,6 +427,70 @@ fn behaviors(w: &mut W, ids: &mut Ids, e: &Eff) {
     }
 }
 
+/// What goes with effect `own` besides what it does itself: its sound, and what becomes of the shape
+/// after it.
+fn beside(w: &mut W, e: &Eff, own: u32) {
+    let after = e.a.after.as_deref().filter(|word| kition_slide_model::anim::AFTER.contains(word));
+    if after.is_none() && e.sound.is_none() {
+        return;
+    }
+    let when = |w: &mut W, event: &str| {
+        w.open0("p:stCondLst");
+        w.open("p:cond", A::new().a("evt", event).a("delay", 0));
+        w.val("p:tn", own);
+        w.close("p:cond");
+        w.close("p:stCondLst");
+    };
+    w.open0("p:subTnLst");
+    if let Some(word) = after {
+        let element = if word == "dim" { "p:animClr" } else { "p:set" };
+        w.open(element, if word == "dim" { A::new().a("clrSpc", "rgb").a("dir", "cw") } else { A::new() });
+        w.open("p:cBhvr", A::new().a("override", "childStyle"));
+        let once = A::new().a("dur", 1).a("fill", "hold").a("display", 0);
+        if word == "hide" {
+            w.open("p:cTn", once.a("masterRel", "sameClick").a("afterEffect", 1));
+            when(w, "end");
+            w.close("p:cTn");
+        } else {
+            w.empty("p:cTn", once.a("masterRel", "nextClick").a("afterEffect", 1));
+        }
+        tgt(w, e.spid, e.paragraph);
+        w.open0("p:attrNameLst");
+        w.elt("p:attrName", if word == "dim" { "ppt_c" } else { "style.visibility" });
+        w.close("p:attrNameLst");
+        w.close("p:cBhvr");
+        w.open0("p:to");
+        if word == "dim" {
+            let color = e.a.after_color.clone();
+            super::dml::color(w, &color.unwrap_or(kition_slide_model::Color::theme(kition_slide_color::SchemeSlot::Background2)));
+        } else {
+            w.val("p:strVal", "hidden");
+        }
+        w.close("p:to");
+        w.close(element);
+    }
+    if let Some(sound) = e.sound {
+        w.open0("p:audio");
+        w.open0("p:cMediaNode");
+        w.open("p:cTn", A::new().a("display", 0).a("masterRel", "sameClick"));
+        when(w, "begin");
+        w.open0("p:endCondLst");
+        w.open("p:cond", A::new().a("evt", "onStopAudio").a("delay", 0));
+        w.open0("p:tgtEl");
+        w.empty0("p:sldTgt");
+        w.close("p:tgtEl");
+        w.close("p:cond");
+        w.close("p:endCondLst");
+        w.close("p:cTn");
+        w.open0("p:tgtEl");
+        w.empty("p:sndTgt", A::new().a("r:embed", sound).a("name", "sound.wav"));
+        w.close("p:tgtEl");
+        w.close("p:cMediaNode");
+        w.close("p:audio");
+    }
+    w.close("p:subTnLst");
+}
+
 fn effect_par(w: &mut W, ids: &mut Ids, e: &Eff, first_in_click: bool) {
     let a = e.a;
     let node = match e.start {
@@ -438,11 +512,12 @@ fn effect_par(w: &mut W, ids: &mut Ids, e: &Eff, first_in_click: bool) {
     };
     let accel = (a.smooth_start > 0.0).then(|| (a.smooth_start.clamp(0.0, 1.0) * 100_000.0).round() as i64);
     let decel = (a.smooth_end > 0.0).then(|| (a.smooth_end.clamp(0.0, 1.0) * 100_000.0).round() as i64);
+    let own = ids.next();
     w.open0("p:par");
     w.open(
         "p:cTn",
         A::new()
-            .a("id", ids.next())
+            .a("id", own)
             .a("presetID", preset)
             .a("presetClass", a.class.xml())
             .a("presetSubtype", sub)
@@ -452,7 +527,8 @@ fn effect_par(w: &mut W, ids: &mut Ids, e: &Eff, first_in_click: bool) {
             .t("autoRev", a.auto_reverse)
             .a("fill", crate::playback::fill(a.rewind))
             .o("grpId", e.grp)
-            .a("nodeType", node),
+            .a("nodeType", node)
+            .o("p14:presetBounceEnd", bounce(ids, a)),
     );
     w.open0("p:stCondLst");
     w.empty("p:cond", A::new().a("delay", a.delay_ms.min(3_600_000)));
@@ -472,6 +548,7 @@ fn effect_par(w: &mut W, ids: &mut Ids, e: &Eff, first_in_click: bool) {
     w.open0("p:childTnLst");
     behaviors(w, ids, e);
     w.close("p:childTnLst");
+    beside(w, e, own);
     w.close("p:cTn");
     w.close("p:par");
 }
@@ -550,8 +627,25 @@ fn para_count(s: &Shape) -> u32 {
 }
 
 /// Write `p:timing` for a slide's animations and how its audio and video play (nothing when it has
-/// no animations and every clip plays as one the tree does not name).
-pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
+/// no animations and every clip plays as one the tree does not name). `sounds` are the relationships
+/// of the animations' sounds.
+pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap, sounds: &HashMap<MediaId, String>) {
+    if !anims.iter().any(|a| a.bounce_end > 0.0) {
+        return timing_tree(w, anims, shapes, idmap, sounds, false);
+    }
+    // A bounce is said in a namespace of 2010; a program that does not know it reads the tree without.
+    w.open("mc:AlternateContent", A::new().a("xmlns:mc", NS_MC));
+    w.open("mc:Choice", A::new().a("xmlns:p14", NS_P14).a("Requires", "p14"));
+    timing_tree(w, anims, shapes, idmap, sounds, true);
+    w.close("mc:Choice");
+    w.open0("mc:Fallback");
+    timing_tree(w, anims, shapes, idmap, sounds, false);
+    w.close("mc:Fallback");
+    w.close("mc:AlternateContent");
+}
+
+/// The `p:timing` element of [`timing`]; `bounces`: with how the effects bounce.
+pub(crate) fn timing_tree(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap, sounds: &HashMap<MediaId, String>, bounces: bool) {
     let mut grp_count: std::collections::HashMap<u32, u32> = Default::default();
     // The clips the tree says something of. Those that play by themselves start the main sequence
     // together, before its animations, which do not wait for them.
@@ -567,6 +661,7 @@ pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
         .enumerate()
         .map(|(at, (spid, ..))| Eff {
             a: &play,
+            sound: None,
             spid: *spid,
             start: if at == 0 { AnimStart::AfterPrevious } else { AnimStart::WithPrevious },
             paragraph: None,
@@ -590,6 +685,7 @@ pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
         let is_text_sp = matches!(shape.kind, ShapeKind::Shape) && shape.text.as_ref().is_some_and(|t| !t.is_empty());
         let by_para = a.text_build == TextBuild::ByParagraph && is_text_sp && para_count(shape) > 0;
         let mut effs = vec![];
+        let sound = a.sound.and_then(|id| sounds.get(&id)).map(String::as_str);
         if by_para {
             // Paragraph indices in the file count empty paragraphs too.
             let idxs: Vec<u32> = shape
@@ -605,10 +701,10 @@ pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
                 } else {
                     AnimStart::AfterPrevious
                 };
-                effs.push(Eff { a, spid, start, paragraph: Some(pi), grp: Some(grp) });
+                effs.push(Eff { a, sound, spid, start, paragraph: Some(pi), grp: Some(grp) });
             }
         } else {
-            effs.push(Eff { a, spid, start: a.start, paragraph: a.paragraph, grp: Some(grp) });
+            effs.push(Eff { a, sound, spid, start: a.start, paragraph: a.paragraph, grp: Some(grp) });
         }
         if matches!(shape.kind, ShapeKind::Shape) && shape.text.is_some() {
             bld.push((spid, grp, by_para));
@@ -624,7 +720,7 @@ pub fn timing(w: &mut W, anims: &[Animation], shapes: &[Shape], idmap: &IdMap) {
     if main.is_empty() && triggered.is_empty() && clips.is_empty() {
         return;
     }
-    let mut ids = Ids(0);
+    let mut ids = Ids(0, bounces);
     w.open0("p:timing");
     w.open0("p:tnLst");
     w.open0("p:par");

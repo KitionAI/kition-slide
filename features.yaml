@@ -460,26 +460,26 @@ features:
     cases: [regressions/issue-master-view-kept, slide.masters.edit/save-reopen]
     since: "2026-11-17"
   - id: slide.transitions.set
-    title: "Slide transitions, options and timing"
+    title: "Slide transitions, options, timing and sound: one of 16 sounds by name or a sound file"
     dimension: [function, fidelity]
     priority: P1
     status: has
-    commands: [transition.set, transition.options, transition.timing, transition.applyAll, transition.list]
-    paths: [crates/engine/engine/src/cmd/transition.rs, crates/engine/engine/src/sample.rs, web/src/ribbon/TransitionsTab.tsx]
+    commands: [transition.set, transition.options, transition.timing, transition.sound, transition.applyAll, transition.list]
+    paths: [crates/engine/engine/src/cmd/transition.rs, crates/engine/engine/src/sounds.rs, crates/engine/engine/src/sample.rs, web/src/ribbon/TransitionsTab.tsx]
     target: "PowerPoint"
-    gap: Save and reopen as .kslide and .pptx is proven by command for setting a transition with a duration; the feature's other commands are covered by engine tests only.
-    cases: [slide.transitions.set/save-reopen]
+    gap: "Save and reopen as .kslide and .pptx is proven by command for setting a transition with a duration; the feature's other commands are covered by engine tests only. No \"stop the sound before\" and no \"loop until the next sound\"."
+    cases: [slide.transitions.set/save-reopen, slide.transitions.set/sound]
     since: "2026-11-17"
   - id: slide.animations.set
-    title: "Animations: add, remove, reorder, timing, options and Animation Painter"
+    title: "Animations: add, remove, reorder, timing, options, an emphasis's amount and colour, a sound, what comes after (dim to a colour, hide, hide on the next click) and Animation Painter"
     dimension: [function, fidelity]
     priority: P1
     status: has
-    commands: [animation.set, animation.add, animation.remove, animation.move, animation.timing, animation.options, animation.clear, animation.painter, animation.painterApply, animation.list]
-    paths: [crates/engine/engine/src/cmd/animation.rs, crates/engine/engine/src/sample.rs, web/src/ribbon/AnimationsTab.tsx, crates/engine/engine/src/tools.rs]
+    commands: [animation.set, animation.add, animation.remove, animation.move, animation.timing, animation.options, animation.sound, animation.clear, animation.painter, animation.painterApply, animation.list]
+    paths: [crates/engine/engine/src/cmd/animation.rs, crates/engine/engine/src/sounds.rs, crates/engine/engine/src/sample.rs, web/src/ribbon/AnimationsTab.tsx, crates/engine/engine/src/tools.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for adding an entrance animation; the feature's other commands are covered by engine tests only.
-    cases: [slide.animations.set/save-reopen, regressions/issue-7, regressions/issue-appear-timing, regressions/issue-rewind-saved]
+    cases: [slide.animations.set/save-reopen, slide.animations.set/sound-and-after, regressions/issue-7, regressions/issue-appear-timing, regressions/issue-rewind-saved]
     since: "2026-11-17"
   - id: slide.tables.edit
     title: "Table rows, columns, cells, merging, borders, shading and styles"
@@ -701,7 +701,7 @@ features:
     priority: P2
     status: has
     paths: [web/src/SlideShow.tsx, web/src/slidePlayer.ts, web/src/App.tsx, web/src/useSlideWheel.ts, web/src/app.css, web/src/strings.ts, web/tests/hand/slideshow.mjs]
-    gap: "No sound plays, and a show set up without narrations or for browsing plays like any other. No pen, highlighter, laser pointer, magnifier, all-slides grid or speaker notes in the menu (no Pointer Options, Use Magnifier, Speaker Notes or Help rows). Presenter view is the panel beside the slide on the same screen, with no timer or clock. The browser leaves full screen on Escape whatever the page does: an Escape that closed the menu or took back a typed number keeps the show going in the window. The real wheel and trackpad are checked with Playwright's wheel only."
+    gap: "A show set up without narrations or for browsing plays like any other. No pen, highlighter, laser pointer, magnifier, all-slides grid or speaker notes in the menu (no Pointer Options, Use Magnifier, Speaker Notes or Help rows). Presenter view is the panel beside the slide on the same screen, with no timer or clock. The browser leaves full screen on Escape whatever the page does: an Escape that closed the menu or took back a typed number keeps the show going in the window. The real wheel and trackpad are checked with Playwright's wheel only."
     cases: [regressions/issue-show-exit-slide]
     since: "2026-11-28"
   - id: slide.editor.viewer
@@ -714,14 +714,14 @@ features:
     cases: [regressions/issue-viewer-notes, regressions/issue-viewer-menus, regressions/issue-viewer-show]
     since: "2026-12-01"
   - id: slide.show.animations
-    title: "The slide show plays each slide's animations: the slide comes up with what starts before any click playing, each step on (a click, Space, Right…) plays the next click's animations on the same slide and a step on while they play ends them at once, With Previous and After Previous animations and delays follow in time, Back takes the last click away, a slide gone back to shows built, a click on a trigger shape plays its animations; shapes that come in are hidden until then, exits leave them hidden, a motion path, Spin, Grow/Shrink, Transparency and colour changes keep where they end; each effect is drawn as what it is (blinds, a circle, a wheel's sectors, a colour, an underline…) on a shape, a paragraph, or each word or letter in turn; one that rewinds leaves the object as before it, one repeated until the next click goes on until then; Reading View (the Animations and Transitions tabs' Preview) plays them the same way; file.render with `click` draws a slide as the show shows it after that many clicks, for an agent to see each build"
+    title: "The slide show plays each slide's animations: the slide comes up with what starts before any click playing, each step on (a click, Space, Right…) plays the next click's animations on the same slide and a step on while they play ends them at once, With Previous and After Previous animations and delays follow in time, Back takes the last click away, a slide gone back to shows built, a click on a trigger shape plays its animations; shapes that come in are hidden until then, exits leave them hidden, a motion path, Spin, Grow/Shrink, Transparency and colour changes keep where they end; each effect is drawn as what it is (blinds, a circle, a wheel's sectors, a colour, an underline…) on a shape, a paragraph, or each word or letter in turn; one that rewinds leaves the object as before it, one repeated until the next click goes on until then; one set to dim or hide does so at once or on the next click; an animation's sound plays with it, and the slide's audio and video play as the slide comes in, by a click on them or by their Play, Pause and Stop animations, with their trim, fades, loop, volume and full screen, across slides where set so; the film has the same sounds at the same times; Reading View plays them the same way; file.render with `click` draws a slide as the show shows it after that many clicks, for an agent to see each build"
     dimension: [function, fidelity]
     priority: P1
     status: partial
-    paths: [crates/render/render/src/playback.rs, crates/render/render/src/reveal.rs, crates/render/render/src/state.rs, crates/render/render/src/text_state.rs, crates/render/render/tests/effects.rs, crates/engine/engine/src/cmd/file.rs, crates/engine/engine/tests/deck_authoring/render_click.rs, crates/render/render/src/lib.rs, crates/render/render/tests/playback.rs, bindings/wasm/src/lib.rs, web/src/SlideShow.tsx, web/src/slidePlayer.ts, web/tests/hand/slideshow.mjs, crates/engine/model/src/anim.rs]
+    paths: [crates/render/render/src/playback.rs, crates/engine/engine/src/motion.rs, crates/engine/engine/src/cmd/movie.rs, web/src/showMedia.ts, web/src/motionSounds.ts, web/tests/hand/motion.mjs, crates/render/render/src/reveal.rs, crates/render/render/src/state.rs, crates/render/render/src/text_state.rs, crates/render/render/tests/effects.rs, crates/engine/engine/src/cmd/file.rs, crates/engine/engine/tests/deck_authoring/render_click.rs, crates/render/render/src/lib.rs, crates/render/render/tests/playback.rs, bindings/wasm/src/lib.rs, web/src/SlideShow.tsx, web/src/slidePlayer.ts, web/tests/hand/slideshow.mjs, crates/engine/model/src/anim.rs]
     target: "PowerPoint"
-    gap: "Dissolve and Random Bars scatter in the kit's own pattern; Swivel and Bounce are close, not exact. Sounds, media Play/Pause/Stop and the after-animation dim colour are not played. No step clock (a click after a long pause plays the next step, not its remainder). Each frame is drawn by the engine in full, made smaller while frames come slowly, so a slide with many shapes animates at a lower frame rate."
-    cases: [slide.show.animations/steps-and-states, slide.show.animations/every-effect, slide.show.animations/words-and-letters, slide.show.animations/repeat-and-rewind, slide.show.animations/render-after-click, regressions/issue-show-plays-animations]
+    gap: "Dissolve and Random Bars scatter in the kit's own pattern; Swivel and Bounce are close, not exact. A video that plays lies over the slide's other objects. A browser that starts sound only during a press or a key (Safari) starts a clip that plays by itself with the next one. No step clock (a click after a long pause plays the next step, not its remainder). Each frame is drawn by the engine in full, made smaller while frames come slowly, so a slide with many shapes animates at a lower frame rate."
+    cases: [slide.show.animations/steps-and-states, slide.show.animations/every-effect, slide.show.animations/words-and-letters, slide.show.animations/repeat-and-rewind, slide.show.animations/render-after-click, slide.show.animations/after-the-animation, slide.show.animations/sounds-and-media, slide.show.animations/film-sounds, regressions/issue-show-plays-animations]
     since: "2026-12-09"
   - id: slide.show.transitions
     title: "The slide show and the MP4 export play a slide's transition as it comes in, each of the 48 kinds with its options: the old and the new slide as the transition moves, cuts, turns or fades them, Morph moving what both slides have from its place on one to its place on the other, Random picking another each time; the show starts from black, Back plays the transition of the slide left the other way round, a step on while one plays ends it, and the slide's animations start once it is in"
@@ -730,8 +730,18 @@ features:
     status: has
     paths: [crates/render/render/src/transition/**, crates/engine/engine/src/cmd/movie.rs, bindings/wasm/src/lib.rs, web/src/slidePlayer.ts, web/src/transitionPainter.ts, web/src/SlideShow.tsx, web/tests/hand/slideshow.mjs]
     target: "PowerPoint"
-    gap: "The kinds that break a slide into pieces (Fracture, Crush, Shred, Vortex, Glitter, Honeycomb) fall and gather in the kit's own pattern. Morph pairs whole objects: words and letters that moved between text boxes fade. Where the browser draws no WebGL the engine draws the frames, fewer a second. A transition's sound is not played."
+    gap: "The kinds that break a slide into pieces (Fracture, Crush, Shred, Vortex, Glitter, Honeycomb) fall and gather in the kit's own pattern. Morph pairs whole objects: words and letters that moved between text boxes fade. Where the browser draws no WebGL the engine draws the frames, fewer a second. A transition's sound neither stops the one before it nor loops until the next."
     cases: [slide.show.transitions/every-kind, slide.show.transitions/direction, slide.show.transitions/in-and-back]
+    since: "2026-12-31"
+  - id: slide.editor.motion
+    title: "Transitions and animations by hand: the canvas plays a transition, an effect or an option as it is chosen and gives the slide back (AutoPreview turns that off, Preview plays it again); the Effect Options, Sound and Trigger menus name what they offer in the person's language and check what is set; on the Animations tab the slide marks each animated object with the click it plays on (a flash for a trigger), and a slide that moves has a star in the slide panel, which plays it; the animation pane lists the animations by click, a drag or the arrow buttons move one, its bar sets the delay and its end the duration, the right button, the settings below and Delete act on the ones chosen, and Play From plays from the first of them; the list keeps the keyboard while an object is selected, so Delete takes the animation and not the object"
+    dimension: [function]
+    priority: P1
+    status: has
+    paths: [web/src/ribbon/TransitionsTab.tsx, web/src/ribbon/AnimationsTab.tsx, web/src/ribbon/motionMenus.tsx, web/src/AnimationPane.tsx, web/src/AnimationMarks.tsx, web/src/MotionPreview.tsx, web/src/motion.ts, web/src/focus.ts, web/src/slidePlayer.ts, web/src/useSlideView.ts, web/src/SlidesPanel.tsx, crates/engine/engine/src/motion.rs, bindings/wasm/src/lib.rs, web/tests/hand/motion.mjs]
+    target: "PowerPoint"
+    gap: "A motion path has no points to edit on the slide. The pane's time line has no zoom of its own: it fits the longest step."
+    cases: [slide.editor.motion/by-hand, slide.editor.motion/names, slide.editor.motion/read-and-preview]
     since: "2026-12-31"
   - id: slide.show.slideshow
     title: "Slide show from start or current slide, setup and custom shows: the show passes hidden slides, plays the range or the custom show set up, goes on by itself after a slide's time (Use Timings) and not by a click where the slide says so, starts again after its last slide where it loops, and shows slides built where it is set up without animation"

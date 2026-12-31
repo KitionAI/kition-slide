@@ -42,7 +42,8 @@ The host returns the actual output path. Use that path for delivery.
 - Stored advance times take precedence when slide timings are enabled. Otherwise a slide
   holds for the requested seconds or until its main animations and finite clips finish,
   whichever takes longer. Main click steps run in sequence. Object triggers need interaction.
-- Embedded clips start on slide entry. Trims, looping, fades, volume and audio across slides
+- Embedded clips start on slide entry, one that does not play by itself with its Play animation.
+  The sounds of transitions and animations are in the movie. Trims, looping, fades, volume and audio across slides
   apply. Set `audio` to false for a silent movie. Embed linked media before exporting.
 - The defaults are 24 fps and two pixels per point (1920 by 1080 for the standard deck).
   Use a smaller `scale` for a quick preview.

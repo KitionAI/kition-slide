@@ -500,6 +500,19 @@ pub(super) const ROWS: &[Row] = &[
         ],
     },
     Row {
+        // cmd/animation.rs `sound`: the sound first (cmd/insert.rs `sound_param`), then the animations as animation.options finds them.
+        id: "animation.sound",
+        targets: Some("ids"),
+        objects: &["id"],
+        places: &["index", "data", "path"],
+        reads: &["selection", "part"],
+        position_independent: true,
+        blind: true,
+        paths: &[
+            "sound names one of the kit's own or is null for none, else path/data is a sound file (refused with sound, or when it is no sound); index zero-based animation wins else ids/id/selection owner matching on current slide; none matching is refused before the sound is stored; add the sound's bytes as media reusing equal bytes; write each one's sound",
+        ],
+    },
+    Row {
         id: "animation.clear",
         targets: Some("id"),
         objects: &[],
@@ -575,6 +588,19 @@ pub(super) const ROWS: &[Row] = &[
         paths: &[
             "2026-12-09: the slide (or section) is named by its id, never by its place: `index`, a move's `from` and a section's `at` are gone; a position counted from 1 remains only for where slides or sections go",
             "index zero-based slide else selected slide ids/current; create default transition when absent; merge supplied duration/advanceOnClick/advanceAfter preserving other fields; write transitions",
+        ],
+    },
+    Row {
+        // cmd/transition.rs `sound`: the slides as transition.timing, the sound as animation.sound.
+        id: "transition.sound",
+        targets: Some("ids"),
+        objects: &[],
+        places: &["data", "path"],
+        reads: &["selection", "part"],
+        position_independent: true,
+        blind: true,
+        paths: &[
+            "ids of slides else selected slide ids/current; sound names one of the kit's own or is null for none, else path/data is a sound file; add its bytes as media reusing equal bytes; create default transition when absent and a sound is given; merge the sound preserving other fields, a transition that then says nothing is dropped; write transitions",
         ],
     },
     Row {

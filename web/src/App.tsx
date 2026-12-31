@@ -217,7 +217,8 @@ function Editor({ slides }: { slides: Slides }) {
   useEffect(() => {
     if (wanted === lastWanted.current) return
     lastWanted.current = wanted
-    setTab(wanted ?? ownTab.current)
+    // On the Animations tab a person goes from object to object: it stays.
+    setTab((now) => (now === 'animations' ? now : (wanted ?? ownTab.current)))
   }, [wanted])
   // The slide's context menu: open while set. Closing it gives the slide the
   // keyboard again, the text being edited first.
@@ -407,7 +408,7 @@ function Editor({ slides }: { slides: Slides }) {
         <div className="kui-row">
           <div className="slides-main" ref={canvasRegion}>
             {view.mode === 'sorter' ? <SlidesPanel /> : view.mode === 'notesPage' ? <NotesPage /> : <>
-              <SlideCanvas canvas={canvas} viewMemory={viewMemory} onZoom={setZoom} onMenu={setMenu} overlays={engineTools.decorate} />
+              <SlideCanvas canvas={canvas} viewMemory={viewMemory} onZoom={setZoom} onMenu={setMenu} overlays={engineTools.decorate} animating={activeTab === 'animations'} />
               {view.notesOpen ? <NotesPane /> : null}
             </>}
           </div>

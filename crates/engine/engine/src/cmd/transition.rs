@@ -39,6 +39,15 @@ pub fn specs() -> Vec<CommandSpec> {
             timing
         ),
         cmd!(
+            "transition.sound",
+            "Sound",
+            ["Transitions", "Timing"],
+            None,
+            "{sound?: chime|applause|click|drumRoll|whoosh|… (one of the kit's own) | null, path?, data?: base64 (a sound file), name?, ids?: [slide id]}",
+            has_slide,
+            sound
+        ),
+        cmd!(
             "transition.applyAll",
             "Apply To All",
             ["Transitions", "Timing"],
@@ -78,12 +87,17 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
                 t.option = option.clone();
                 t.duration_ms = duration.unwrap_or(info.3);
                 t.raw = None;
-                sl.transition = if info.0 == "none" && t.advance_after_ms.is_none() && t.advance_on_click { None } else { Some(t) };
+                sl.transition = kept(t);
             }
         }
         Ok(())
     })?;
     Ok(json!({"kind": info.0}))
+}
+
+/// `t`, unless it says nothing: no effect, no sound, and the slide goes on by a click.
+fn kept(t: Transition) -> Option<Transition> {
+    (t.kind != "none" || t.advance_after_ms.is_some() || !t.advance_on_click || t.sound.is_some()).then_some(t)
 }
 
 /// `option` as a string, or an error naming what it got.
@@ -153,6 +167,24 @@ fn timing(s: &mut Session, p: &Value) -> Result<Value> {
                 if let Some(after) = advance_after {
                     t.advance_after_ms = after;
                 }
+            }
+        }
+        Ok(())
+    })?;
+    ok()
+}
+
+fn sound(s: &mut Session, p: &Value) -> Result<Value> {
+    let list = slides_param(s, p, "transition.sound")?;
+    let sound = super::insert::sound_param(s, p, "transition.sound")?;
+    s.edit(|doc, _| {
+        let sound = sound.map(|(name, kind, bytes)| doc.add_media(&name, kind, bytes));
+        for i in list {
+            if let Some(sl) = doc.slides.get_mut(i)
+                && (sound.is_some() || sl.transition.is_some())
+            {
+                let sl = Arc::make_mut(sl);
+                sl.transition = kept(Transition { sound, ..sl.transition.take().unwrap_or_default() });
             }
         }
         Ok(())

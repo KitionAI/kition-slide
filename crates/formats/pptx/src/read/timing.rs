@@ -1,7 +1,7 @@
 //! Slide transitions (`p:transition`) and animations (`p:timing`).
 
 use kition_slide_model::anim::{AnimClass, AnimStart, Animation, KeptTiming, TextBuild, TimingTarget, Transition};
-use kition_slide_model::{Shape, ShapeKind, find_shape};
+use kition_slide_model::{MediaId, Shape, ShapeKind, find_shape};
 
 use super::shapes::IdCtx;
 use super::{Imp, Part, dml};
@@ -109,8 +109,8 @@ fn max_dur(e: &El, depth: usize) -> Option<u32> {
     best
 }
 
-/// Flatten the timing tree into the Animation Pane list.
-pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape]) -> Vec<Animation> {
+/// Flatten the timing tree into the Animation Pane list; `sound` finds the media a sound names.
+pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape], sound: &mut dyn FnMut(&El) -> Option<MediaId>) -> Vec<Animation> {
     let Some(tn) = timing.child("tnLst") else { return vec![] };
     let mut found = vec![];
     collect(tn, None, &mut found, 0);
@@ -163,6 +163,7 @@ pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape]) -> Vec<Animation> 
             rewind: crate::playback::rewinds(c),
             smooth_start: c.f64("accel").map(|v| v / 100_000.0).unwrap_or(0.0),
             smooth_end: c.f64("decel").map(|v| v / 100_000.0).unwrap_or(0.0),
+            bounce_end: c.f64("p14:presetBounceEnd").map(|v| (v / 100_000.0).clamp(0.0, 1.0)).unwrap_or(0.0),
             ..Default::default()
         };
         // A Wheel's spokes are its subtype.
@@ -174,6 +175,22 @@ pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape]) -> Vec<Animation> 
             Some(v) => v.parse::<f64>().ok().filter(|v| v.is_finite()).map(|v| (v / 1000.0).round().clamp(1.0, 10_000.0) as u32).unwrap_or(1),
             None => 1,
         };
+        // What goes with the effect, apart from what it does itself.
+        for beside in c.child("subTnLst").into_iter().flat_map(El::elements) {
+            let next_click = beside.find("cTn").and_then(|t| t.attr("masterRel")) == Some("nextClick");
+            match beside.local() {
+                "audio" => a.sound = beside.find("sndTgt").and_then(&mut *sound),
+                "set" if beside.path(&["to", "strVal"]).and_then(|v| v.attr("val")) == Some("hidden") => {
+                    a.after = Some(if next_click { "hideOnNextClick" } else { "hide" }.into());
+                }
+                "animClr" => {
+                    a.after = Some("dim".into());
+                    a.after_color = beside.child("to").and_then(dml::color);
+                }
+                _ => {}
+            }
+        }
+        let does = c.child("childTnLst").unwrap_or(c);
         if let Some(m) = c.find("animMotion") {
             // The file's path ends with `E`; the model's is SVG path syntax.
             a.path = m.attr("path").map(|path| {
@@ -195,11 +212,11 @@ pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape]) -> Vec<Animation> 
                 _ => (x, a.option),
             };
         } else if a.effect == "transparency"
-            && let Some(left) = c.find("set").and_then(|set| set.path(&["to", "strVal"])).and_then(|v| v.f64("val"))
+            && let Some(left) = does.find("set").and_then(|set| set.path(&["to", "strVal"])).and_then(|v| v.f64("val"))
         {
             a.amount = Some(((1.0 - left).clamp(0.0, 1.0) * 1e6).round() / 1e6);
         }
-        if let Some(clr) = c.find("animClr").and_then(|x| x.child("to")) {
+        if let Some(clr) = does.find("animClr").and_then(|x| x.child("to")) {
             a.color = dml::color(clr);
         }
         // An effect repeated over each word or letter of the text.

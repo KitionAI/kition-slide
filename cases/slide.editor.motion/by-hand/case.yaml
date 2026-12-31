@@ -1,0 +1,20 @@
+format: 1
+id: slide.editor.motion/by-hand
+feature: slide.editor.motion
+intent: "A transition, an effect and an option chosen play on the canvas and give the slide back; the menus set them by name; the pane lists three animations, a drag moves one, its bar sets the delay and the duration, the right button and the settings change it, and Delete takes the animation while its object stays."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/motion.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/motion.mjs, chromium, transitions, effects, pane]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-31"

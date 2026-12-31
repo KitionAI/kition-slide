@@ -1,0 +1,21 @@
+format: 1
+id: slide.show.animations/film-sounds
+feature: slide.show.animations
+intent: "The film of a deck has the sounds of its transitions and animations and its clips at the times the show plays them."
+layer: gate
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/motion.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: motion
+      filter: a_film_plays_the_sounds_and_the_clips_with_the_animations
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+timeout_s: 120
+since: "2026-12-31"

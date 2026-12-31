@@ -1,0 +1,20 @@
+format: 1
+id: slide.show.animations/sounds-and-media
+feature: slide.show.animations
+intent: "The show plays the slide's audio as the slide comes in, on the Play and Stop animations of another and by a click on it, with an animation's sound."
+layer: gate
+source:
+  kind: probe
+  from: web/tests/hand/motion.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/motion.mjs, chromium, show-media]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+timeout_s: 180
+since: "2026-12-31"

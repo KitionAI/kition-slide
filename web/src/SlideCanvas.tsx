@@ -14,6 +14,8 @@ import { drawGrid } from './gridLines'
 import { gridStep } from './gridSettings'
 import { useGestureModifiers } from './gestureModifiers'
 import { MiniToolbar, useFloatingBar } from './MiniToolbar'
+import { AnimationMarks } from './AnimationMarks'
+import { MotionPreview } from './MotionPreview'
 
 /**
  * Whether the canvas draws itself again for `change` (kit-editor's canvas repaints what its damage
@@ -33,7 +35,7 @@ function repaints(change: KitChange, shown: { x: number; y: number; zoom: number
 /** Whether two lists hold the same items, each the same object or value. */
 const sameItems = (a: readonly unknown[], b: readonly unknown[]) => a.length === b.length && a.every((item, index) => Object.is(item, b[index]))
 
-export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { canvas: RefObject<KitCanvasHandle | null>; viewMemory: RefObject<RasterView | null>; onZoom: (zoom: number) => void; onMenu: (menu: OpenMenu) => void; overlays: RasterDecoration | null }) {
+export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays, animating }: { canvas: RefObject<KitCanvasHandle | null>; viewMemory: RefObject<RasterView | null>; onZoom: (zoom: number) => void; onMenu: (menu: OpenMenu) => void; overlays: RasterDecoration | null; /** The Animations tab is open: the animated shapes are marked. */ animating: boolean }) {
   const { host, session, view, peers, commentPoint, runWhenEnabled, contextMenu, canNewComment } = useSlides()
   const tools = useKitTools()
   const [position, setShownPosition] = useState<RasterView>({ x: 0, y: 0, zoom: 1 })
@@ -203,6 +205,8 @@ export function SlideCanvas({ canvas, viewMemory, onZoom, onMenu, overlays }: { 
     {view.ruler ? <>{ruler('x')}{ruler('y')}</> : null}
     <KitDocumentCanvas canvas={canvas} viewMemory={viewMemory} initialArea={area ?? null} panBounds={panBounds} framed={false} decorate={decorate} onView={(raster) => { setPosition(raster); views.set(raster); onZoom(raster.zoom) }} testId="slides-canvas-region">
       <CanvasMarkers view={position} />
+      {(animating || view.pane === 'animation') && !view.preview ? <AnimationMarks at={position} /> : null}
+      <MotionPreview at={position} />
       {/* The scrollbars: there only while the slide and its margin are longer than the view. */}
       <CanvasScrollbars views={views} content={(shown) => slideScrollArea(area, shown.zoom)} canvas={canvas} />
       {/* Other people's selections, carets and held shapes, and authors on a version: over the slide, never in it. */}

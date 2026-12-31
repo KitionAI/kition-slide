@@ -9,7 +9,8 @@ use kition_media_assembly::{Mix, MovieWriter, RawFrames};
 use kition_slide_media::{Bytes, ClipParams, Frame, Player, VideoDecoder, VoiceSpec, probe};
 use kition_slide_model::{MediaId, ShapeId, ShapeKind, SlideFile, style, walk};
 use kition_slide_render::{
-    Image, Moment, Playback, RenderOpts, ShapeState, TransitionStills, picked_transition, render_morph, render_slide_played, transition_moves_parts,
+    CueKind, Image, Moment, Playback, RenderOpts, ShapeState, TransitionStills, picked_transition, render_morph, render_slide_played,
+    transition_moves_parts,
 };
 use serde_json::Value;
 
@@ -33,6 +34,8 @@ struct Clip {
     hide: bool,
     rewind: bool,
     full_screen: bool,
+    /// When it starts, in seconds from the page's first frame.
+    at: f64,
 }
 
 impl Clip {
@@ -46,7 +49,7 @@ impl Clip {
             return Err(failed(format!("{} lacks the required media track", item.name)));
         }
         let voice = VoiceSpec { clip: settings, looping: false, duration: info.duration(), audio: info.audio.is_some() && settings.volume > 0.0 };
-        Ok(Self { shape, id, data: item.data.clone(), voice, across: false, video, hide: false, rewind: false, full_screen: false })
+        Ok(Self { shape, id, data: item.data.clone(), voice, across: false, video, hide: false, rewind: false, full_screen: false, at: 0.0 })
     }
 
     fn length(&self) -> f64 {
@@ -77,6 +80,17 @@ impl Page {
         let transition = tr.filter(|t| !matches!(t.kind.as_str(), "none" | "cut")).map_or(0.0, |t| t.duration_ms as f64 / 1000.0);
         // The animations begin once the slide has come in.
         let mut hold = fallback.max(transition + builds);
+        // When, in seconds from the page's first frame, the animations play what `kind` picks.
+        let cues = |kind: &dyn Fn(CueKind) -> Option<MediaId>| {
+            let mut at = transition;
+            let mut found = Vec::new();
+            for &step in &steps {
+                found
+                    .extend(playback.cues().iter().filter(|cue| cue.step == step).filter_map(|cue| Some((at + cue.at_ms / 1000.0, kind(cue.kind)?))));
+                at += playback.steps()[step].length_ms / 1000.0;
+            }
+            found
+        };
         let mut clips = Vec::new();
         let mut gifs = Vec::new();
         let mut skip = Vec::new();
@@ -113,13 +127,26 @@ impl Page {
             clip.hide = media.hide_while_not_playing;
             clip.rewind = media.rewind;
             clip.full_screen = media.full_screen;
+            // One an animation plays waits for it.
+            if !media.autoplay
+                && let Some((at, _)) = cues(&|kind| (kind == CueKind::Play(id)).then_some(media.media)).first()
+            {
+                clip.at = *at;
+            }
             if !clip.across && !clip.voice.looping && clip.length().is_finite() {
-                hold = hold.max(clip.length());
+                hold = hold.max(clip.at + clip.length());
             }
             clips.push(clip);
         }
         if sound && let Some(id) = tr.and_then(|t| t.sound) {
             clips.push(Clip::new(doc, id, None, false, ClipParams::default())?);
+        }
+        if sound {
+            for (at, id) in cues(&|kind| if let CueKind::Sound(id) = kind { Some(id) } else { None }) {
+                let clip = Clip { at, ..Clip::new(doc, id, None, false, ClipParams::default())? };
+                hold = hold.max(at + clip.length());
+                clips.push(clip);
+            }
         }
         if doc.show.use_timings
             && let Some(ms) = tr.and_then(|t| t.advance_after_ms)
@@ -163,7 +190,21 @@ fn soundtrack(pages: &[Page], raw: &RawFrames) -> Result<Option<Mix>> {
     let mut key = 0;
     for page in pages {
         let mut stop = Vec::new();
-        for c in page.clips.iter().filter(|c| c.voice.audio) {
+        let mut clips: Vec<&Clip> = page.clips.iter().filter(|c| c.voice.audio).collect();
+        clips.sort_by(|a, b| a.at.total_cmp(&b.at));
+        let mut from = sample(page.first) as usize;
+        let last = sample(page.end) as usize;
+        pcm.resize(last, 0.0);
+        for c in clips {
+            // What plays already, up to where this one starts.
+            let at = (sample(page.first) as usize + (c.at * f64::from(RATE)).round() as usize * 2).clamp(from, last);
+            if at == last && at > from {
+                break;
+            }
+            if at > from {
+                player.render(&mut pcm[from..at], 2, RATE);
+                from = at;
+            }
             key += 1;
             player.play(key, u64::from(c.id.0), &c.data, c.voice, None);
             if !player.wait_loaded(key, Duration::from_secs(120)) {
@@ -176,8 +217,7 @@ fn soundtrack(pages: &[Page], raw: &RawFrames) -> Result<Option<Mix>> {
                 stop.push(key)
             }
         }
-        pcm.resize(sample(page.end) as usize, 0.0);
-        player.render(&mut pcm[sample(page.first) as usize..], 2, RATE);
+        player.render(&mut pcm[from..last], 2, RATE);
         for key in stop {
             player.stop(key)
         }
@@ -205,6 +245,11 @@ impl<'a> Video<'a> {
 
     fn picture(&mut self, elapsed: f64) -> Result<Option<&image::RgbaImage>> {
         let c = self.source;
+        let elapsed = elapsed - c.at;
+        if elapsed < 0.0 && c.hide {
+            return Ok(None);
+        }
+        let elapsed = elapsed.max(0.0);
         let (start, end) = c.voice.clip.range(c.voice.duration);
         let finished = elapsed >= end - start && !c.voice.looping;
         if finished && c.hide {

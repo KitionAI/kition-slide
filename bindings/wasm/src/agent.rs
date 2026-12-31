@@ -420,6 +420,7 @@ pub(crate) const OFFERED: &[&str] = &[
     "animation.options",
     "animation.remove",
     "animation.set",
+    "animation.sound",
     "animation.timing",
     "arrange.align",
     "arrange.distribute",
@@ -524,6 +525,7 @@ pub(crate) const OFFERED: &[&str] = &[
     "transition.list",
     "transition.options",
     "transition.set",
+    "transition.sound",
     "transition.timing",
     "video.insert",
 ];

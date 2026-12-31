@@ -1,0 +1,20 @@
+format: 1
+id: slide.editor.motion/read-and-preview
+feature: slide.editor.motion
+intent: "The editor reads a slide's animations with the click each plays on and the slides that move, and a preview of the ones chosen is one step drawn by the show's own frames."
+layer: gate
+source:
+  kind: synthetic
+  from: bindings/wasm/tests/preview.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: preview
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+timeout_s: 120
+since: "2026-12-31"

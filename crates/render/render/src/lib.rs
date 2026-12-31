@@ -54,7 +54,7 @@ pub use images::{average_color, decode as decode_image, decoded, gif_frame};
 pub use morph_path::PathMorph;
 pub use morph_text::TextMorph;
 pub use placed::{Placed, PlacedLink, PlacedText, lay_out_notes, lay_out_text, place_slide, shown_paragraph, shown_title};
-pub use playback::{Cue, CueKind, Moment, Playback, Step};
+pub use playback::{Cue, CueKind, Moment, Playback, Step, Time};
 pub use reveal::{Reveal, Uncover};
 pub use state::{ParaState, Recolor, ShapeState, Units, Wash};
 pub use table::{cell_body as table_cell_body, cell_rects as table_cell_rects, cell_shape as table_cell_shape, row_heights as table_row_heights};

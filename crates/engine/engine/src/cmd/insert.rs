@@ -322,6 +322,32 @@ pub(crate) fn media_bytes(s: &Session, p: &Value, cmd: &str) -> Result<(String, 
     Err(bad(cmd, "missing `path` or `data`"))
 }
 
+/// The sound `cmd` puts on a transition or an animation: `sound` names one of the kit's own
+/// ([`crate::sounds`]; null: none), `path` or `data` is a sound file.
+pub(crate) fn sound_param(s: &Session, p: &Value, cmd: &str) -> Result<Option<(String, &'static str, Vec<u8>)>> {
+    let file = str_param(p, "path").is_some() || str_param(p, "data").is_some();
+    match p.get("sound") {
+        Some(_) if file => Err(bad(cmd, "give `sound`, or a sound file as `path` or `data`")),
+        Some(Value::Null) => Ok(None),
+        Some(v) => {
+            let made = v.as_str().and_then(|name| Some((format!("{name}.wav"), "audio/wav", crate::sounds::wav(name)?)));
+            made.map(Some).ok_or_else(|| bad(cmd, format!("`sound` is {v}: one of {}, or null for none", crate::sounds::SOUNDS.join(", "))))
+        }
+        None if file => {
+            let (name, bytes) = media_bytes(s, p, cmd)?;
+            let kind = content_type(&name, &bytes);
+            if !kind.starts_with("audio/") {
+                return Err(bad(cmd, format!("{name} is not a sound")));
+            }
+            Ok(Some((name, kind, bytes)))
+        }
+        None => Err(bad(
+            cmd,
+            format!("give `sound` (one of {}, or null for none), or a sound file as `path` or `data`", crate::sounds::SOUNDS.join(", ")),
+        )),
+    }
+}
+
 pub fn content_type(name: &str, bytes: &[u8]) -> &'static str {
     let l = name.to_ascii_lowercase();
     if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {

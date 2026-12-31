@@ -127,6 +127,7 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "format.painterApply"
         | "format.state"
         | "transition.set"
+        | "transition.sound"
         | "transition.options"
         | "transition.timing"
         | "animation.set"
@@ -134,6 +135,7 @@ pub fn reads(id: &str) -> &'static [EditorState] {
         | "animation.remove"
         | "animation.timing"
         | "animation.options"
+        | "animation.sound"
         | "animation.painter"
         | "animation.painterApply"
         | "table.state"
@@ -333,6 +335,8 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
         command.places = match command.id.as_str() {
             "section.move" => &["to", "onSlide"],
             "animation.remove" => &["index", "onSlide"],
+            "animation.sound" => &["index", "data", "path", "onSlide"],
+            "transition.sound" => &["data", "path", "onSlide"],
             "arrange.reorder" => &["index", "onSlide"],
             "image.insert" | "audio.insert" | "video.insert" => &["data", "path", "onSlide"],
             "shape.fill" => &["picture", "onSlide"],
@@ -397,6 +401,8 @@ pub fn places(id: &str) -> &'static [&'static str] {
         "view.slideMaster" => &["master"],
         "drawing.erase" => &["path", "y"],
         "animation.timing" | "animation.options" | "animation.remove" => &["index"],
+        "animation.sound" => &["index", "data", "path"],
+        "transition.sound" => &["data", "path"],
         "animation.move" => &["index", "to"],
         "arrange.reorder" => &["index"],
         "image.insert" | "audio.insert" | "video.insert" | "font.embed" => &["data", "path"],
@@ -459,6 +465,7 @@ pub fn position_independent(id: &str) -> bool {
             | "slide.background"
             | "slide.hideBackgroundGraphics"
             | "transition.set"
+            | "transition.sound"
             | "transition.options"
             | "transition.timing"
             | "transition.applyAll"
@@ -470,6 +477,7 @@ pub fn position_independent(id: &str) -> bool {
             | "animation.remove"
             | "animation.timing"
             | "animation.options"
+            | "animation.sound"
             | "animation.painterApply"
     )
 }

@@ -58,8 +58,8 @@ fn comment_resolution_matches_blind_handler_projections() {
             eprintln!("{} {}: objects {:?}, windows {:?}", row.command, row.params, under.objects, under.within);
         }
     }
-    eprintln!("comment resolution: {} projections / 5 measured commands (196 writes overall); {} differing", rows.len(), differing.len());
+    eprintln!("comment resolution: {} projections / 5 measured commands (198 writes overall); {} differing", rows.len(), differing.len());
     assert!(differing.is_empty(), "comment resolution regressed: {differing:?}");
     assert_eq!(rows.len(), 5);
-    assert_eq!(doc.commands().iter().filter(|command| command.mutates).count(), 196);
+    assert_eq!(doc.commands().iter().filter(|command| command.mutates).count(), 198);
 }

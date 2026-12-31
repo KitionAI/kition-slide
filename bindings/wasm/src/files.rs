@@ -13,10 +13,15 @@ pub const FILES: &[FileParam] = &[
     FileParam::create("file.saveCopy", "path", &["kslide"]),
     FileParam::read("image.insert", "path", PICTURES),
     FileParam::read("image.change", "path", PICTURES),
-    FileParam::read("audio.insert", "path", &["wav", "mp3", "m4a", "m4b", "aac", "flac", "ogg", "aiff", "aif", "mka", "weba", "wma"]),
+    FileParam::read("audio.insert", "path", SOUNDS),
+    FileParam::read("animation.sound", "path", SOUNDS),
+    FileParam::read("transition.sound", "path", SOUNDS),
     FileParam::read("video.insert", "path", &["mp4", "m4v", "mov", "ogv", "mkv", "webm", "wmv", "avi"]),
     FileParam::read("font.embed", "path", &["ttf", "otf", "ttc", "otc"]),
 ];
+
+/// The sounds a slide plays.
+const SOUNDS: &[&str] = &["wav", "mp3", "m4a", "m4b", "aac", "flac", "ogg", "aiff", "aif", "mka", "weba", "wma"];
 
 /// The pictures the engine recognizes by their bytes (`content_type`).
 const PICTURES: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "bmp", "tif", "tiff", "svg", "emf", "wmf"];

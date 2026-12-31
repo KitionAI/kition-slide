@@ -65,7 +65,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ## Commands
 
-115 commands, by menu.
+117 commands, by menu.
 
 ### File
 
@@ -484,6 +484,12 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `advanceOnClick` boolean
   - `duration` integer, milliseconds
   - `ids` string[]
+- `transition.sound` (writes): Sets the sound a transition plays on the slides in `ids` (else the selected slides, else the current one): one of the kit's own by its name (chime, applause, click, …), a sound file, or null for none.
+  - `data` string, the sound as base64, instead of path
+  - `ids` string[]
+  - `name` string
+  - `path` file
+  - `sound` string or null, one of the kit's own sounds; null for none
 - `transition.applyAll` (writes): Applies the transition and timing of slide `id` (else the current slide) to every slide.
   - `id` string, a slide's id, "slide:<n>", as slide_inspect lists it
 
@@ -501,9 +507,17 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `smooth` boolean, customPath: a curve through the points
   - `spokes` integer, one of `1` | `2` | `3` | `4` | `8`, wheel, wheelOut
   - `start` string, one of `onClick` | `withPrevious` | `afterPrevious`
-- `animation.options` (writes): Sets an animation's effect option (a word from its effect's options), text build (as one, by paragraph, word or letter) or a Wheel's spokes; a value the effect does not take is refused.
+- `animation.options` (writes): Sets an animation's effect option (a word from its effect's options), text build (as one, by paragraph, word or letter), a Wheel's spokes, the colour or amount an emphasis changes to, what happens after it (dim, hide) and how it starts, ends and turns back; a value the effect does not take is refused.
+  - `after` string or null, after it has played: hide at once, or on the next click hideOnNextClick or dim (to afterColor); null for nothing
+  - `afterColor` json, dim
+  - `amount` number, how much: degrees of a spin, the scale of growShrink (1.5: half as large again), what transparency takes away (0 to 1)
+  - `autoReverse` boolean, it then plays backwards, back to the start
+  - `bounceEnd` number, the part of its time it gathers speed, slows down or bounces, 0 to 1
+  - `color` json, the effects that change a colour
   - `index` integer, a position counted from 0 (the first is 0)
   - `option` string, an effect option from animation.list
+  - `smoothEnd` number, the part of its time it gathers speed, slows down or bounces, 0 to 1
+  - `smoothStart` number, the part of its time it gathers speed, slows down or bounces, 0 to 1
   - `spokes` integer, one of `1` | `2` | `3` | `4` | `8`, wheel, wheelOut
   - `textBuild` string, one of `asOne` | `byParagraph` | `byWord` | `byLetter`
 
@@ -527,6 +541,13 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `animation.remove` (writes): Removes animation `index` on the slide, or all animations of shapes in `ids`.
   - `ids` string[], in one of several forms of the parameters
   - `index` integer, a position counted from 0 (the first is 0); in one of several forms of the parameters
+- `animation.sound` (writes): Sets the sound that plays with animation `index` or the animations of the shapes in `ids` or the selection: one of the kit's own by its name (chime, applause, click, …), a sound file, or null for none.
+  - `data` string, the sound as base64, instead of path
+  - `ids` string[]
+  - `index` integer, a position counted from 0 (the first is 0)
+  - `name` string
+  - `path` file
+  - `sound` string or null, one of the kit's own sounds; null for none
 
 ### Animations > Timing
 

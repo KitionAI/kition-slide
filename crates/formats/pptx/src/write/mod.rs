@@ -1208,7 +1208,15 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
     if let Some(kept) = s.timing.as_ref().and_then(|k| timing::kept_xml(k, &s.animations, &s.shapes, &ids)) {
         w.raw(&kept);
     } else {
-        timing::timing(&mut w, &s.animations, &s.shapes, &ids);
+        let mut sounds = std::collections::HashMap::new();
+        for id in s.animations.iter().filter_map(|a| a.sound) {
+            if !sounds.contains_key(&id)
+                && let Some(rel) = x.media_rel(o, id, "audio")
+            {
+                sounds.insert(id, rel);
+            }
+        }
+        timing::timing(&mut w, &s.animations, &s.shapes, &ids, &sounds);
     }
     let mut extensions = W::frag();
     crate::diagram_ids::write(&mut extensions, &s.shapes);

@@ -9,8 +9,14 @@ fn bytes(command: &str, params: &Value) -> Result<Option<Vec<u8>>, String> {
     {
         return lent_file(path).map(Some);
     }
+    // One of the kit's own sounds is stored once, too.
+    if matches!(command, "animation.sound" | "transition.sound")
+        && let Some(name) = params.get("sound").and_then(Value::as_str)
+    {
+        return Ok(kition_slide_engine::sounds::wav(name));
+    }
     let key = match command {
-        "image.insert" | "audio.insert" | "video.insert" | "font.embed" => "data",
+        "image.insert" | "audio.insert" | "video.insert" | "font.embed" | "animation.sound" | "transition.sound" => "data",
         "shape.fill" => "picture",
         _ => return Ok(None),
     };

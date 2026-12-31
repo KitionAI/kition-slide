@@ -95,6 +95,10 @@ pub fn settle_diagrams(doc: &mut SlideFile) -> bool {
     changed
 }
 
+/// What the relationship of an animation's sound starts with where only the slide's own parts are
+/// written ([`settle_slide`]); the sound's number follows.
+const SOUND: &str = "sound";
+
 pub fn settle_slide(slide: &mut Slide) -> bool {
     let mut changed = shapes(&mut slide.shapes);
     if let Some(transition) = slide.transition.as_mut().filter(|t| t.raw.is_some()) {
@@ -124,7 +128,9 @@ pub fn settle_slide(slide: &mut Slide) -> bool {
     if let Some(kept) = slide.timing.as_ref().and_then(|kept| write::kept_xml(kept, &slide.animations, &slide.shapes, &ids)) {
         xml.raw(&kept);
     } else {
-        write::timing(&mut xml, &slide.animations, &slide.shapes, &ids);
+        // A sound is a media reference of its own; here its relationship says which.
+        let sounds = slide.animations.iter().filter_map(|a| a.sound).map(|id| (id, format!("{SOUND}{}", id.0))).collect();
+        write::timing_tree(&mut xml, &slide.animations, &slide.shapes, &ids, &sounds, true);
     }
     let (animations, timing) = match crate::xml::parse(xml.s.as_bytes()) {
         Ok(tree) => {
@@ -134,7 +140,9 @@ pub fn settle_slide(slide: &mut Slide) -> bool {
                 rels: Default::default(),
                 ns: vec![("xmlns:a".into(), NS_A.into()), ("xmlns:r".into(), NS_R.into()), ("xmlns:p".into(), NS_P.into())],
             };
-            let animations = read::animations(&ctx, &tree.root, &slide.shapes);
+            let animations = read::animations(&ctx, &tree.root, &slide.shapes, &mut |sound| {
+                sound.attr("r:embed")?.strip_prefix(SOUND)?.parse().ok().map(kition_slide_model::MediaId)
+            });
             let timing = read::kept(&part, &ctx, &tree.root, &animations);
             (animations, timing)
         }

@@ -11,7 +11,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test:unit": "node --test src/leaseDispatch.test.mjs src/assets.test.mjs src/slideView.test.mjs src/copyRows.test.mjs src/exportNote.test.mjs src/thumbnailOrder.test.mjs src/saveDelay.test.mjs src/background.test.mjs src/notesDraft.test.mjs src/waitingSave.test.mjs",
+    "test:unit": "node --test src/leaseDispatch.test.mjs src/assets.test.mjs src/slideView.test.mjs src/copyRows.test.mjs src/exportNote.test.mjs src/thumbnailOrder.test.mjs src/saveDelay.test.mjs src/background.test.mjs src/notesDraft.test.mjs src/waitingSave.test.mjs src/motionNames.test.mjs",
     "test:flow": "node tests/flow.mjs chromium && node tests/flow.mjs webkit",
     "test:common": "node tests/common.mjs chromium && node tests/common.mjs webkit",
     "test:export-files": "node tests/export-files.mjs",
@@ -35,6 +35,7 @@
     "test:hand-input": "node tests/hand/keys.mjs chromium && node tests/hand/zoom.mjs chromium && node tests/hand/undo.mjs chromium && node tests/hand/text.mjs chromium && node tests/hand/ime.mjs chromium && node tests/hand/clipboard.mjs chromium && node tests/hand/keys.mjs webkit && node tests/hand/zoom.mjs webkit && node tests/hand/undo.mjs webkit && node tests/hand/text.mjs webkit && node tests/hand/ime.mjs webkit && node tests/hand/clipboard.mjs webkit",
     "test:hand-canvas": "node tests/hand/handles.mjs chromium && node tests/hand/pointer.mjs chromium && node tests/hand/context-menu.mjs chromium && node tests/hand/snap.mjs chromium && node tests/hand/insert.mjs chromium && node tests/hand/groups.mjs chromium && node tests/hand/handles.mjs webkit && node tests/hand/pointer.mjs webkit && node tests/hand/context-menu.mjs webkit && node tests/hand/snap.mjs webkit && node tests/hand/insert.mjs webkit && node tests/hand/groups.mjs webkit",
     "test:hand-panel": "node tests/hand/menus.mjs chromium && node tests/hand/format.mjs chromium && node tests/hand/thumbnails.mjs chromium && node tests/hand/slideshow.mjs chromium && node tests/hand/viewer.mjs chromium && node tests/hand/frame-ui.mjs chromium && node tests/hand/menus.mjs webkit && node tests/hand/format.mjs webkit && node tests/hand/thumbnails.mjs webkit && node tests/hand/slideshow.mjs webkit && node tests/hand/viewer.mjs webkit && node tests/hand/frame-ui.mjs webkit",
+    "test:hand-motion": "node tests/hand/motion.mjs chromium && node tests/hand/motion.mjs webkit",
     "test:hand-accept": "node tests/hand/roundtrips.mjs chromium && node tests/hand/first-ten-minutes.mjs chromium && node tests/hand/counted-task.mjs chromium && node tests/hand/roundtrips.mjs webkit && node tests/hand/first-ten-minutes.mjs webkit && node tests/hand/counted-task.mjs webkit",
     "test:contract": "node ../../kition-base/tools/check-manifest.mjs ../kit.json --module public/engine"
   },

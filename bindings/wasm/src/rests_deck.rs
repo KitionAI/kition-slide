@@ -619,7 +619,8 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
             }
             memberships(deck, &mut holds);
         }
-        "slide.hide" | "slide.notes" | "slide.rename" | "transition.set" | "transition.options" | "transition.timing" | "animation.clear" => {
+        "slide.hide" | "slide.notes" | "slide.rename" | "transition.set" | "transition.options" | "transition.sound" | "transition.timing"
+        | "animation.clear" => {
             let path = match command {
                 "slide.hide" => "props.hidden",
                 "slide.notes" => "notesBody",
@@ -627,8 +628,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
                 "animation.clear" => "animations",
                 _ => "transition",
             };
-            let (at, placed) =
-                slides_of(state, params, matches!(command, "slide.hide" | "transition.set" | "transition.options" | "transition.timing"));
+            let (at, placed) = slides_of(state, params, command == "slide.hide" || command.starts_with("transition."));
             for slide in at.iter().filter_map(|at| deck.slides.get(*at)) {
                 holds.read(&slide_id(slide), &[path]);
                 if placed {
@@ -857,6 +857,7 @@ pub(super) fn settle(doc: &SlideDocument, command: &str, params: &Value, found: 
         | "animation.remove"
         | "animation.timing"
         | "animation.options"
+        | "animation.sound"
         | "animation.painterApply"
         | "animation.move" => animations(doc, state, command, params, &mut holds)?,
         "comment.add" => {
@@ -1191,7 +1192,7 @@ fn animations(doc: &SlideDocument, state: &DocState, command: &str, params: &Val
     let (at, addressed, shapes, _) = named_shapes(doc, state, params, &["ids", "id"])?;
     let Some(slide) = deck.slides.get(at) else { return Ok(()) };
     let id = slide_id(slide);
-    let by_index = matches!(command, "animation.remove" | "animation.timing" | "animation.options" | "animation.move");
+    let by_index = matches!(command, "animation.remove" | "animation.timing" | "animation.options" | "animation.sound" | "animation.move");
     if let (true, Some(first)) = (by_index, index(params, "index")) {
         if command == "animation.move" {
             // cmd/animation.rs move_anim reads no animation's content: it takes the item at

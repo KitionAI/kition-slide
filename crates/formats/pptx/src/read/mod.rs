@@ -1167,7 +1167,7 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
     }
     if let Some(t) = root.child("timing") {
         crate::playback::apply(t, &mut s.shapes, &|spid| ctx.lookup(spid));
-        s.animations = timing::animations(&ctx, t, &s.shapes);
+        s.animations = timing::animations(&ctx, t, &s.shapes, &mut |sound| dml::media_ref(imp, part, sound));
         s.timing = timing::kept(part, &ctx, t, &s.animations);
     }
     // The slide's extensions but the ones the writer makes again: its diagrams' ids and its modern

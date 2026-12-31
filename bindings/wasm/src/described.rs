@@ -354,6 +354,9 @@ pub fn describe(id: &str) -> &'static str {
         "transition.timing" => {
             "Sets transition duration, advance on click and automatic advance after a time on the slides in `ids` (else the selected slides, else the current one)."
         }
+        "transition.sound" => {
+            "Sets the sound a transition plays on the slides in `ids` (else the selected slides, else the current one): one of the kit's own by its name (chime, applause, click, …), a sound file, or null for none."
+        }
         "transition.applyAll" => "Applies the transition and timing of slide `id` (else the current slide) to every slide.",
         "transition.list" => "Lists the transitions `transition.set` takes, with category, default duration and effect options.",
         "animation.set" => {
@@ -368,7 +371,10 @@ pub fn describe(id: &str) -> &'static str {
             "Sets start (on click, with or after previous), duration and delay of animation `index` or the selected shapes' animations. Appear and Disappear happen at once and take no duration, as a .pptx stores none for them: a duration given to them stays 0."
         }
         "animation.options" => {
-            "Sets an animation's effect option (a word from its effect's options), text build (as one, by paragraph, word or letter) or a Wheel's spokes; a value the effect does not take is refused."
+            "Sets an animation's effect option (a word from its effect's options), text build (as one, by paragraph, word or letter), a Wheel's spokes, the colour or amount an emphasis changes to, what happens after it (dim, hide) and how it starts, ends and turns back; a value the effect does not take is refused."
+        }
+        "animation.sound" => {
+            "Sets the sound that plays with animation `index` or the animations of the shapes in `ids` or the selection: one of the kit's own by its name (chime, applause, click, …), a sound file, or null for none."
         }
         "animation.clear" => "Removes every animation from slide `id` (else the current one).",
         "animation.painter" => "Picks up the animations of a shape for `animation.painterApply`.",
@@ -781,6 +787,20 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
         ("animation.set", "option") => r#"{"type":"string","description":"an effect option from animation.list"}"#,
         ("animation.add", "option") => r#"{"type":"string","description":"an effect option from animation.list"}"#,
         ("animation.options", "option") => r#"{"type":"string","description":"an effect option from animation.list"}"#,
+        ("animation.options", "amount") => {
+            r#"{"type":"number","description":"how much: degrees of a spin, the scale of growShrink (1.5: half as large again), what transparency takes away (0 to 1)"}"#
+        }
+        ("animation.options", "after") => {
+            r#"{"oneOf":[{"type":"string","enum":["dim","hide","hideOnNextClick"]},{"type":"null"}],"description":"after it has played: hide at once, or on the next click hideOnNextClick or dim (to afterColor); null for nothing"}"#
+        }
+        ("animation.options", "smoothStart" | "smoothEnd" | "bounceEnd") => {
+            r#"{"type":"number","minimum":0,"maximum":1,"description":"the part of its time it gathers speed, slows down or bounces, 0 to 1"}"#
+        }
+        ("animation.options", "autoReverse") => r#"{"type":"boolean","description":"it then plays backwards, back to the start"}"#,
+        ("animation.sound" | "transition.sound", "sound") => {
+            r#"{"oneOf":[{"type":"string","enum":["applause","arrow","breeze","camera","cashRegister","chime","click","drumRoll","explosion","hammer","laser","push","suction","typewriter","voltage","whoosh"]},{"type":"null"}],"description":"one of the kit's own sounds; null for none"}"#
+        }
+        ("animation.sound" | "transition.sound", "data") => r#"{"type":"string","description":"the sound as base64, instead of path"}"#,
         ("animation.move", "to") => r#"{"type":"integer","description":"the animation position (from 0)"}"#,
         ("animation.timing", "trigger") => {
             r#"{"oneOf":[{"type":"integer"},{"type":"string"},{"type":"null"}],"description":"start on a click on this shape; null for the slide's click order"}"#
@@ -828,6 +848,14 @@ const TYPED_OBJECTS: &[(&str, &str)] = &[
     ("shape.effects", "softEdges"),
     ("animation.timing", "repeat"),
     ("animation.timing", "rewind"),
+    ("animation.options", "amount"),
+    ("animation.options", "after"),
+    ("animation.options", "smoothStart"),
+    ("animation.options", "smoothEnd"),
+    ("animation.options", "bounceEnd"),
+    ("animation.options", "autoReverse"),
+    ("animation.sound", "sound"),
+    ("transition.sound", "sound"),
     ("drawing.insert", "picture"),
 ];
 

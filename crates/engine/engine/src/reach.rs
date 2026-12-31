@@ -122,4 +122,7 @@ fn clips(doc: &SlideFile, index: usize, sound: bool, out: &mut HashSet<MediaId>)
     if sound && let Some(media) = slide.transition.as_ref().and_then(|transition| transition.sound) {
         out.insert(media);
     }
+    if sound && !doc.show.without_animation {
+        out.extend(slide.animations.iter().filter_map(|animation| animation.sound));
+    }
 }

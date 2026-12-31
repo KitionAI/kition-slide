@@ -1,0 +1,19 @@
+format: 1
+id: slide.editor.motion/names
+feature: slide.editor.motion
+intent: "Every transition, effect, option and sound the engine has is named in both languages of the editor."
+layer: gate
+source:
+  kind: synthetic
+  from: web/src/motionNames.test.mjs
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/motionNames.test.mjs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+timeout_s: 180
+since: "2026-12-31"

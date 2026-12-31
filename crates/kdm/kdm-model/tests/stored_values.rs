@@ -731,6 +731,12 @@ fn every_stored_value() -> SlideFile {
             sound: Some(sound),
             ..Default::default()
         });
+        s.animations.push(Animation {
+            shape: object,
+            after: Some("dim".into()),
+            after_color: Some(Color::theme(SchemeSlot::Accent2)),
+            ..Default::default()
+        });
         let targets = vec![TimingTarget { spid: 9, shape: runs }];
         s.timing = Some(KeptTiming { xml: "<p:timing/>".into(), targets, digest: "0000000000000000:2".into() });
         let reply = Comment {

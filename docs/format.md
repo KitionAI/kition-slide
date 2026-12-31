@@ -313,7 +313,7 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 
 | Field | Kind | Value | Notes |
 | --- | --- | --- | --- |
-| `props` | json | members `shape`, `category`, `effect`, `option`, `start`, `duration`, `delay`, `repeat` and 14 more | optional |
+| `props` | json | members `shape`, `category`, `effect`, `option`, `start`, `duration`, `delay`, `repeat` and 15 more | optional |
 
 `Animation.props` members:
 
@@ -335,7 +335,8 @@ Generated from the kit's `model/schema.json` (`kit.slide`, schema version 1). Th
 | `amount` | number |  |  | An emphasis amount: degrees of a spin, a scale (1.5), a transparency. |
 | `spokes` | integer (≥ 1, ≤ 8, multiple of 1) |  |  | The Wheel effect's number of spokes: 1, 2, 3, 4 or 8. |
 | `color` | [`kdm.Color`](https://github.com/KitionPkg/kition-base/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | An emphasis colour. |
-| `after` | one of `hide`, `hideOnNextClick` |  |  | What happens after the animation; left out: nothing. |
+| `after` | one of `dim`, `hide`, `hideOnNextClick` |  |  | What happens after the animation: `hide` at once, `hideOnNextClick`, or `dim`, which takes `afterColor` on the next click; left out: nothing. |
+| `afterColor` | [`kdm.Color`](https://github.com/KitionPkg/kition-base/blob/main/docs/platform/shared-types.md#kdmcolor) |  |  | The colour `dim` goes to. |
 | `sound` | [`ObjectRef`](#objectref) |  |  | The `Media` object of the sound, by its object id. |
 | `smoothStart` | number | fraction | required |  |
 | `smoothEnd` | number | fraction | required |  |

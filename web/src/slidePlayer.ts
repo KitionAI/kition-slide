@@ -4,13 +4,46 @@ import { transitionPainter, type Pictures, type SourceName } from './transitionP
 /** The transition a slide comes in with; `duration` and `advanceAfter` in milliseconds, `parts`: it moves the contents over the backdrops. */
 export type Transition = { kind: string; option: string; duration: number; parts: boolean; advanceOnClick: boolean; advanceAfter: number | null; sound: number | null }
 
-/** A slide's animation steps and transition (the engine's `slidePlayback`). */
+/** What happens at a moment (`at`, ms) of a step besides the picture: a sound starts, a clip (by its shape) plays, pauses or stops. */
+export type Cue = { step: number; at: number; sound?: number; play?: number; pause?: number; stop?: number }
+
+/** An audio or video on a slide and how it plays; `frame` on the slide in points, times in milliseconds. */
+export type Clip = {
+  id: number
+  media: number
+  contentType: string
+  video: boolean
+  frame: [number, number, number, number] | null
+  autoplay: boolean
+  loop: boolean
+  rewind: boolean
+  acrossSlides: boolean
+  hide: boolean
+  fullScreen: boolean
+  volume: number
+  trimStart: number
+  trimEnd: number
+  fadeIn: number
+  fadeOut: number
+}
+
+/** A slide's animation steps, cues, clips and transition (the engine's `slidePlayback`). */
 export type Playback = {
   size: [number, number]
   /** `loops`: something in it repeats until the next click, after its `length` too. */
   steps: { trigger: number | null; length: number; loops: boolean }[]
   triggers: { id: number; frame: [number, number, number, number] }[]
+  cues: Cue[]
+  clips: Clip[]
   transition: Transition
+}
+
+/** What a player tells besides its picture: cues as they come due, a transition's sound, and a slide shown and then in. */
+export type PlayerEvents = {
+  cue?: (cue: Cue) => void
+  sound?: (media: number) => void
+  opening?: () => void
+  entered?: (slide: number, playback: Playback) => void
 }
 
 /** A slide with the animation steps it has played. */
@@ -55,6 +88,10 @@ export class SlidePlayer {
   private small: number
   /** Counts the slides opened, so that an answer for one left meanwhile is let go. */
   private opened = 0
+  /** The animations played alone, without a click (the editor's preview); null: the slide's as they are. */
+  private only: Uint32Array | null = null
+  /** The cues of the step under way still to come, each with its timer. */
+  private readonly due = new Map<Cue, number>()
 
   constructor(
     private readonly doc: KitEngine,
@@ -63,6 +100,7 @@ export class SlidePlayer {
     private readonly full: number,
     /** Told after what plays changed: a step or a transition began or ended. */
     private readonly changed: () => void,
+    private readonly events: PlayerEvents = {},
   ) {
     this.small = full
   }
@@ -80,17 +118,49 @@ export class SlidePlayer {
   close() {
     this.closed = true
     this.opened += 1
+    this.dropCues()
     window.cancelAnimationFrame(this.frame)
+  }
+
+  /** The cues of `step`, which starts now, each at its moment. */
+  private startCues(step: number) {
+    this.dropCues()
+    for (const cue of this.playback?.cues ?? []) {
+      if (cue.step !== step) continue
+      if (cue.at <= 0) this.events.cue?.(cue)
+      else this.due.set(cue, window.setTimeout(() => {
+        this.due.delete(cue)
+        this.events.cue?.(cue)
+      }, cue.at))
+    }
+  }
+
+  /** The step is over: a clip it was still to play, pause or stop is, and so with `sounds` are its sounds (not of a step cut short). */
+  private endCues(sounds: boolean) {
+    for (const [cue, timer] of [...this.due].sort(([a], [b]) => a.at - b.at)) {
+      window.clearTimeout(timer)
+      if (sounds || cue.sound === undefined) this.events.cue?.(cue)
+    }
+    this.due.clear()
+  }
+
+  private dropCues() {
+    for (const timer of this.due.values()) window.clearTimeout(timer)
+    this.due.clear()
   }
 
   /**
    * Shows `slide`: `built` with all its steps played, else with the step before any click playing
    * once the slide has come in (`still`: neither is played, the slide is as its animations leave
    * it). With `from`, the slide shown before (null: black), its transition plays; `back` plays
-   * the transition of the slide left, backwards.
+   * the transition of the slide left, backwards. `only` plays those of the slide's animations
+   * one after another without a click, the others left as they are at rest.
    */
-  async open(slide: number, { from, back = false, built = false, still = false }: { from?: Played | null; back?: boolean; built?: boolean; still?: boolean } = {}) {
+  async open(slide: number, { from, back = false, built = false, still = false, only }: { from?: Played | null; back?: boolean; built?: boolean; still?: boolean; only?: readonly number[] } = {}) {
     const turn = ++this.opened
+    this.events.opening?.()
+    this.dropCues()
+    this.only = only ? asArray([...only]) : null
     this.coming = null
     this.playing = null
     this.looping = null
@@ -99,7 +169,7 @@ export class SlidePlayer {
     const seed = Math.floor(Math.random() * 0xffffffff)
     const read = (index: number) =>
       this.doc
-        .invoke<string>('slidePlayback', index, seed)
+        .invoke<string>('slidePlayback', index, seed, this.only ?? undefined)
         .then((json) => JSON.parse(json) as Playback)
         .catch(() => null)
     const [playback, left] = await Promise.all([read(slide), back && from ? read(from.slide) : null])
@@ -107,16 +177,21 @@ export class SlidePlayer {
     this.playback = playback
     if (built || still) this.shown = { slide, done: mainSteps(playback) }
     const transition = (back ? left : playback)?.transition
+    const sound = from !== undefined && !back ? (transition?.sound ?? null) : null
     if (from !== undefined && transition && transition.kind !== 'none' && transition.duration > 0) {
       const [a, b]: [Played | null, Played | null] = back ? [this.shown, from] : [from, this.shown]
       if (b) this.coming = { from: a, to: b, back, transition, since: null, width: Math.min(this.small, MAX_TRANSITION_WIDTH), painted: false }
     }
     const coming = this.coming
-    if (!coming) return this.begin()
+    if (!coming) {
+      if (sound !== null) this.events.sound?.(sound)
+      return this.begin()
+    }
     await this.prepare(coming)
     // A step on while its pictures were drawn ended it.
     if (this.closed || turn !== this.opened || this.coming !== coming) return
     coming.since = performance.now()
+    if (sound !== null) this.events.sound?.(sound)
     this.changed()
     this.draw()
   }
@@ -125,10 +200,12 @@ export class SlidePlayer {
   private begin() {
     this.coming = null
     this.since = performance.now()
+    if (this.playback) this.events.entered?.(this.shown.slide, this.playback)
     const first = this.playback?.steps[0]
     if (!this.shown.done.includes(0)) {
       if (first && first.length > 0) this.playing = { step: 0, since: performance.now() }
       else this.shown = { ...this.shown, done: [0] }
+      this.startCues(0)
     }
     this.changed()
     this.draw()
@@ -139,6 +216,7 @@ export class SlidePlayer {
     this.shown = { ...this.shown, done: this.shown.done.filter((d) => d !== step) }
     this.looping = null
     this.playing = { step, since: performance.now() }
+    this.startCues(step)
     this.changed()
     this.draw()
   }
@@ -150,6 +228,7 @@ export class SlidePlayer {
       return true
     }
     if (!this.playing) return false
+    this.endCues(false)
     this.settle()
     this.draw()
     return true
@@ -159,6 +238,7 @@ export class SlidePlayer {
   private settle() {
     if (!this.playing) return
     const { step } = this.playing
+    this.endCues(true)
     this.shown = { ...this.shown, done: [...this.shown.done, step] }
     this.looping = this.playback?.steps[step]?.loops ? this.playing : null
     this.playing = null
@@ -176,6 +256,7 @@ export class SlidePlayer {
       this.shown = { ...this.shown, done: done.filter((d) => d !== last) }
     }
     this.looping = null
+    this.dropCues()
     this.since = performance.now()
     this.changed()
     this.draw()
@@ -286,7 +367,7 @@ export class SlidePlayer {
     const playing = this.playing ?? this.looping
     const done = playing ? shown.done.filter((step) => step !== playing.step) : shown.done
     const width = playing ? this.small : this.full
-    const rgba = await this.doc.invoke<Uint8Array>('renderSlidePlayed', shown.slide, width, asArray(done), playing ? playing.step : -1, playing ? now - playing.since : 0)
+    const rgba = await this.doc.invoke<Uint8Array>('renderSlidePlayed', shown.slide, width, asArray(done), playing ? playing.step : -1, playing ? now - playing.since : 0, this.only ?? undefined)
     if (this.closed || turn !== this.opened) return false
     this.put(rgba, width)
     return playing != null

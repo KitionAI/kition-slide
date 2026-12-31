@@ -43,6 +43,19 @@ pub struct Step {
     pub loops: bool,
 }
 
+/// When an animation of the slide's list plays ([`Playback::times`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Time {
+    /// Its place in the slide's list.
+    pub animation: usize,
+    pub step: usize,
+    /// When in the step it begins, and how long it plays, in milliseconds (repeated until the next
+    /// click: once).
+    pub begin_ms: f64,
+    pub length_ms: f64,
+    pub loops: bool,
+}
+
 /// What a step does besides moving shapes: a sound, or a clip that plays, pauses or stops.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Cue {
@@ -63,6 +76,8 @@ pub enum CueKind {
 /// One animation placed in time (one paragraph of a by-paragraph build).
 #[derive(Clone, Debug)]
 struct Placed {
+    /// Its place in the slide's list.
+    index: usize,
     anim: Animation,
     paragraph: Option<usize>,
     step: usize,
@@ -71,8 +86,9 @@ struct Placed {
     /// The shape's box on the slide and the slide's size, in points.
     frame: (f64, f64, f64, f64),
     slide: (f64, f64),
-    /// The colour a colour change goes to.
+    /// The colour a colour change goes to, and the one the shape has after its animation.
     color: Rgba,
+    dim: Rgba,
     /// Whether the shape has a fill: a colour change is its fill's, else its text's.
     filled: bool,
     /// The words or letters a build by word or letter plays one after another.
@@ -145,19 +161,39 @@ impl Playback {
     /// The steps of slide `index` (none when there is no such slide). Step 0 is always there,
     /// empty when nothing plays as the slide comes up.
     pub fn new(pres: &SlideFile, index: usize) -> Playback {
+        Playback::of(pres, index, |_, a| Some(a.clone()))
+    }
+
+    /// The animations `only` (places in the slide's list) as a preview plays them: all in step 0,
+    /// one after another without a click, each until-next-click repeat once.
+    pub fn preview(pres: &SlideFile, index: usize, only: &[usize]) -> Playback {
+        let first = only.iter().min().copied();
+        Playback::of(pres, index, |at, a| {
+            let start = match a.start {
+                _ if Some(at) == first => AnimStart::WithPrevious,
+                AnimStart::OnClick => AnimStart::AfterPrevious,
+                start => start,
+            };
+            let repeat = if a.repeat == u32::MAX { 1 } else { a.repeat };
+            only.contains(&at).then(|| Animation { start, repeat, trigger: None, ..a.clone() })
+        })
+    }
+
+    /// Places the slide's animations as `pick` has each of them (`None`: left out).
+    fn of(pres: &SlideFile, index: usize, pick: impl Fn(usize, &Animation) -> Option<Animation>) -> Playback {
         let Some(slide) = pres.slides.get(index) else { return Playback::default() };
         let Some(rctx) = Ctx::for_slide(pres, slide) else { return Playback::default() };
         let size = (pres.slide_size.width.max(1.0), pres.slide_size.height.max(1.0));
         // Each animation of the list once per paragraph it builds, with the start it plays with.
-        let mut effects: Vec<(Animation, Option<usize>, AnimStart)> = Vec::new();
-        for a in slide.animations.iter().take(10_000) {
+        let mut effects: Vec<(usize, Animation, Option<usize>, AnimStart)> = Vec::new();
+        for (at, a) in slide.animations.iter().take(10_000).enumerate().filter_map(|(at, a)| Some((at, pick(at, a)?))) {
             let Some(shape) = kition_slide_model::find_shape(&slide.shapes, a.shape) else { continue };
             let paragraphs: Vec<usize> = match (a.text_build, &shape.text) {
                 (TextBuild::ByParagraph, Some(text)) => text.paragraphs.iter().enumerate().filter(|(_, p)| !p.is_empty()).map(|(i, _)| i).collect(),
                 _ => Vec::new(),
             };
             if paragraphs.is_empty() {
-                effects.push((a.clone(), a.paragraph.map(|p| p as usize), a.start));
+                effects.push((at, a.clone(), a.paragraph.map(|p| p as usize), a.start));
             } else {
                 for (k, p) in paragraphs.into_iter().enumerate() {
                     let start = match (k, a.start) {
@@ -165,7 +201,7 @@ impl Playback {
                         (_, AnimStart::OnClick) => AnimStart::OnClick,
                         _ => AnimStart::AfterPrevious,
                     };
-                    effects.push((a.clone(), Some(p), start));
+                    effects.push((at, a.clone(), Some(p), start));
                 }
             }
         }
@@ -174,7 +210,7 @@ impl Playback {
         let mut cues = Vec::new();
         // The slide's sequence, then each trigger's, in the order the triggers first appear.
         let mut triggers: Vec<ShapeId> = Vec::new();
-        for (a, _, _) in &effects {
+        for (_, a, _, _) in &effects {
             if let Some(t) = a.trigger
                 && !triggers.contains(&t)
             {
@@ -193,7 +229,7 @@ impl Playback {
             // Where the With Previous animations of the group being placed start, and where the
             // step's animations so far end.
             let (mut group, mut end) = (0.0_f64, 0.0_f64);
-            for (a, paragraph, start) in effects.iter().filter(|(a, _, _)| a.trigger == sequence) {
+            for (index, a, paragraph, start) in effects.iter().filter(|(_, a, _, _)| a.trigger == sequence) {
                 if *start == AnimStart::OnClick || step.is_none() {
                     steps.push(Step { trigger: sequence, length_ms: 0.0, loops: false });
                     step = Some(steps.len() - 1);
@@ -232,6 +268,7 @@ impl Playback {
                 }
                 let x = shape.map(|s| resolve::xfrm(&rctx, s)).unwrap_or_default();
                 placed.push(Placed {
+                    index: *index,
                     anim: a.clone(),
                     paragraph: *paragraph,
                     step: at,
@@ -240,6 +277,7 @@ impl Playback {
                     frame: (x.x, x.y, x.width, x.height),
                     slide: size,
                     color: rctx.color(a.color.as_ref().unwrap_or(&Color::theme(SchemeSlot::Accent2)), None),
+                    dim: rctx.color(a.after_color.as_ref().unwrap_or(&Color::theme(SchemeSlot::Background2)), None),
                     filled: shape.is_some_and(|s| !matches!(resolve::fill(&rctx, s).0, None | Some(Fill::None))),
                     units,
                 });
@@ -262,6 +300,22 @@ impl Playback {
     /// The sounds and the clips the steps start, pause and stop.
     pub fn cues(&self) -> &[Cue] {
         &self.cues
+    }
+
+    /// When each animation of the slide's list plays, in the order they are placed: one that plays
+    /// a text by paragraph from its first paragraph to the last one of that step.
+    pub fn times(&self) -> Vec<Time> {
+        let mut out: Vec<Time> = Vec::new();
+        for p in &self.placed {
+            let loops = p.length.is_infinite();
+            let length = if loops { play_length(&p.anim) } else { p.length };
+            match out.iter_mut().find(|time| time.animation == p.index) {
+                Some(time) if time.step == p.step => time.length_ms = time.length_ms.max(p.begin + length - time.begin_ms),
+                Some(_) => {}
+                None => out.push(Time { animation: p.index, step: p.step, begin_ms: p.begin, length_ms: length, loops }),
+            }
+        }
+        out
     }
 
     /// Whether anything on the slide is animated.
@@ -314,12 +368,16 @@ impl Playback {
             if !(p.anim.rewind && local >= p.length) {
                 apply(p, local, st);
             }
-            // Hidden on the next click: once a later step of the slide's sequence plays.
-            if p.anim.after.as_deref() == Some("hideOnNextClick")
-                && self.steps.get(p.step).is_some_and(|s| s.trigger.is_none())
-                && latest_main.is_some_and(|l| l > p.step)
-            {
-                st.visible = false;
+            // Hidden or dimmed on the next click: once a later step of the slide's sequence plays.
+            if self.steps.get(p.step).is_some_and(|s| s.trigger.is_none()) && latest_main.is_some_and(|l| l > p.step) {
+                match (p.anim.after.as_deref(), p.paragraph) {
+                    (Some("hideOnNextClick"), None) => st.visible = false,
+                    (Some("hideOnNextClick"), Some(i)) => para(st, i).visible = false,
+                    (Some("dim"), None) if p.filled => st.fill = Some(Recolor::To(p.dim, 1.0)),
+                    (Some("dim"), None) => st.text.font = Some(Recolor::To(p.dim, 1.0)),
+                    (Some("dim"), Some(i)) => para(st, i).font = Some(Recolor::To(p.dim, 1.0)),
+                    _ => {}
+                }
             }
         }
         out
@@ -483,7 +541,10 @@ fn apply(p: &Placed, local: f64, st: &mut ShapeState) {
         }
     }
     if ended && p.anim.after.as_deref() == Some("hide") {
-        st.visible = false;
+        match p.paragraph {
+            None => st.visible = false,
+            Some(i) => para(st, i).visible = false,
+        }
     }
 }
 

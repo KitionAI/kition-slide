@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use kition_slide_model::anim::{ANIMATIONS, AnimClass, AnimStart, Animation, TextBuild, WHEEL_SPOKES, animation_info, has_spokes};
+use kition_slide_model::anim::{AFTER, ANIMATIONS, AnimClass, AnimStart, Animation, TextBuild, WHEEL_SPOKES, animation_info, has_color, has_spokes};
 use serde_json::{Value, json};
 
 use super::*;
@@ -44,7 +44,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Effect Options",
             ["Animations", "Animation"],
             None,
-            "{option? (a word from the effect's options in animation.list), textBuild?: asOne|byParagraph|byWord|byLetter, spokes?: 1|2|3|4|8 (wheel, wheelOut), index?}",
+            "{option? (a word from the effect's options in animation.list), textBuild?: asOne|byParagraph|byWord|byLetter, spokes?: 1|2|3|4|8 (wheel, wheelOut), color? (the effects that change a colour), amount?: number (spin: degrees, growShrink: a scale, transparency: 0..1), after?: dim|hide|hideOnNextClick | null (nothing), afterColor? (dim), smoothStart?: 0..1, smoothEnd?: 0..1, bounceEnd?: 0..1, autoReverse?: bool, index?}",
             has_slide,
             options
         ),
@@ -57,6 +57,15 @@ pub fn specs() -> Vec<CommandSpec> {
             "{sticky?: bool, id?}",
             has_selection,
             painter_pick
+        ),
+        cmd!(
+            "animation.sound",
+            "Sound",
+            ["Animation Pane"],
+            None,
+            "{sound?: chime|applause|click|drumRoll|whoosh|… (one of the kit's own) | null, path?, data?: base64 (a sound file), name?, index?, ids?}",
+            has_slide,
+            sound
         ),
         cmd!("animation.painterApply", "Apply Animation", [], Some("Alt+Shift+V"), "{ids?}", has_selection, painter_apply),
         cmd!(query "animation.list", "Animation Gallery", [], None, "{} → [{id, label, category, options, spokes? (wheel, wheelOut)}]", always, list),
@@ -115,6 +124,18 @@ fn spokes_of(cmd: &str, effect: &str, p: &Value) -> Result<Option<u32>> {
         .filter(|n| WHEEL_SPOKES.contains(n))
         .map(Some)
         .ok_or_else(|| bad(cmd, format!("`spokes` is {v}: one of {}", list())))
+}
+
+/// `amount` checked for `effect`: the degrees of a spin, the scale of Grow/Shrink, how much
+/// Transparency takes away.
+fn amount_of(cmd: &str, effect: &str, v: &Value) -> Result<f64> {
+    let (range, what) = match effect {
+        "spin" => (-36_000.0..=36_000.0, "degrees"),
+        "growShrink" => (0.01..=100.0, "a scale, 1.5 for half as large again"),
+        "transparency" => (0.0..=1.0, "how much is taken away, 1 for all"),
+        _ => return Err(bad(cmd, format!("`amount` is for spin, growShrink and transparency, not {effect}"))),
+    };
+    v.as_f64().filter(|n| range.contains(n)).ok_or_else(|| bad(cmd, format!("`amount` is {v}: {what}, from {} to {}", range.start(), range.end())))
 }
 
 fn build(p: &Value, slide: (f64, f64)) -> Result<Animation> {
@@ -347,8 +368,25 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let build_mode: Option<TextBuild> = p.get("textBuild").filter(|v| !v.is_null()).map(|v| word(CMD, "textBuild", v, &TEXT_BUILDS)).transpose()?;
     let spokes = p.get("spokes").filter(|v| !v.is_null()).cloned();
-    if option.is_none() && build_mode.is_none() && spokes.is_none() {
-        return Err(bad(CMD, "give `option`, `textBuild` or `spokes`"));
+    let color = colour_arg(p, "color", CMD)?;
+    let after_color = colour_arg(p, "afterColor", CMD)?;
+    let amount = p.get("amount").filter(|v| !v.is_null()).cloned();
+    // `null` takes it off; left out, it stays as it is.
+    let after: Option<Option<String>> = match p.get("after") {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(v) => Some(Some(word(CMD, "after", v, &AFTER)?)),
+    };
+    let ratio = |key: &str| match p.get(key).filter(|v| !v.is_null()) {
+        None => Ok(None),
+        Some(v) => v.as_f64().filter(|r| (0.0..=1.0).contains(r)).map(Some).ok_or_else(|| bad(CMD, format!("`{key}` is {v}: from 0 to 1"))),
+    };
+    let (smooth_start, smooth_end, bounce_end) = (ratio("smoothStart")?, ratio("smoothEnd")?, ratio("bounceEnd")?);
+    let auto_reverse = bool_param(p, "autoReverse");
+    const KEYS: [&str; 11] =
+        ["option", "textBuild", "spokes", "color", "amount", "after", "afterColor", "smoothStart", "smoothEnd", "bounceEnd", "autoReverse"];
+    if !KEYS.iter().any(|key| p.get(*key).is_some_and(|v| !v.is_null() || *key == "after")) {
+        return Err(bad(CMD, format!("give one of `{}`", KEYS.join("`, `"))));
     }
     each_target(s, p, |a| {
         if let Some(o) = &option {
@@ -364,7 +402,53 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
         if let Some(b) = build_mode {
             a.text_build = b;
         }
+        if let Some(c) = &color {
+            if !has_color(&a.effect) {
+                return Err(bad(CMD, format!("`color` is for the effects that change a colour, not {}", a.effect)));
+            }
+            a.color = Some(c.clone());
+        }
+        if let Some(v) = &amount {
+            a.amount = Some(amount_of(CMD, &a.effect, v)?);
+        }
+        if let Some(after) = &after {
+            a.after.clone_from(after);
+            if after.as_deref() != Some("dim") {
+                a.after_color = None;
+            }
+        }
+        if let Some(c) = &after_color {
+            if a.after.as_deref() != Some("dim") {
+                return Err(bad(CMD, "`afterColor` is what `after: \"dim\"` goes to: give both"));
+            }
+            a.after_color = Some(c.clone());
+        }
+        a.smooth_start = smooth_start.unwrap_or(a.smooth_start);
+        a.smooth_end = smooth_end.unwrap_or(a.smooth_end);
+        a.bounce_end = bounce_end.unwrap_or(a.bounce_end);
+        a.auto_reverse = auto_reverse.unwrap_or(a.auto_reverse);
         Ok(())
+    })
+}
+
+fn sound(s: &mut Session, p: &Value) -> Result<Value> {
+    const CMD: &str = "animation.sound";
+    let sound = super::insert::sound_param(s, p, CMD)?;
+    let (index, ids) = (index_param(p, "index", CMD)?, if p.get("index").is_none_or(Value::is_null) { targets(s, p)? } else { vec![] });
+    let named = |k: usize, a: &Animation| index == Some(k) || (index.is_none() && ids.contains(&a.shape));
+    s.edit(|doc, sel| {
+        // The animations are looked for before the sound is stored: with none, nothing is added.
+        let changed = doc.slides.get(sel.slide).map_or(0, |sl| sl.animations.iter().enumerate().filter(|(k, a)| named(*k, a)).count());
+        if changed == 0 {
+            return Err(bad(CMD, "no animation to change (select an animated object or give `index`)"));
+        }
+        let sound = sound.map(|(name, kind, bytes)| doc.add_media(&name, kind, bytes));
+        if let Some(sl) = doc.slides.get_mut(sel.slide) {
+            for (_, a) in Arc::make_mut(sl).animations.iter_mut().enumerate().filter(|(k, a)| named(*k, a)) {
+                a.sound = sound;
+            }
+        }
+        Ok(json!({ "changed": changed }))
     })
 }
 

@@ -1,0 +1,21 @@
+format: 1
+id: slide.show.animations/after-the-animation
+feature: slide.show.animations
+intent: "After its animation a shape stays, hides at once, or hides or takes the dim colour on the next click."
+layer: gate
+source:
+  kind: synthetic
+  from: crates/render/render/tests/effects.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      test: effects
+      filter: a_shape_dims_or_hides_on_the_next_click
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+timeout_s: 120
+since: "2026-12-31"

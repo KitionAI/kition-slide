@@ -739,6 +739,10 @@ pub const ROWS: &[Rest] = &[
     // transition.timing: the slides as transition.set; edits duration/advance of the transition (made if none).
     r("transition.timing", r##"{"duration": 1000, "advanceAfter": 2000}"##, "part,selection", &[("$S2", "transition", "-")]),
     r("transition.timing", r##"{"advanceOnClick": false, "ids": ["$S3"]}"##, "", &[("$S3", "transition", "-")]),
+    // transition.sound: the slides as transition.set; edits the sound of the transition (made if none), its bytes added as media.
+    r("transition.sound", r##"{"sound": "chime"}"##, "part,selection", &[("$S2", "transition", "-")]),
+    r("transition.sound", r##"{"sound": null, "ids": ["$S3"]}"##, "", &[("$S3", "transition", "-")]),
+    r("transition.sound", r##"{"name": "a.mp3", "data": "SUQzAwAAAAAAAA==", "ids": ["$S1"]}"##, "", &[("$S1", "transition", "-")]),
     // transition.applyAll: the current slide's transition copied over every slide's.
     // normalized after review: the handler walks the deck's slide list (crates/engine/engine/src/cmd/transition.rs:114); the fields it reads of each slide are held on the slide, and `slides` would hold every slide's content: the list is `~slideOrder`
     pinned(r(
@@ -805,6 +809,15 @@ pub const ROWS: &[Rest] = &[
     r("animation.options", r##"{"index": 1, "option": "left"}"##, "part", &[("$S2", "animations.1", "-")]),
     r("animation.options", r##"{"textBuild": "byParagraph"}"##, "part,selection", &[("$Rect", "-", "-"), ("$S2", "animations.0", "-")]),
     r("animation.options", r##"{"ids": ["$Oval"], "option": "top"}"##, "", &[("$Oval", "-", "-"), ("$S2", "animations.1", "-")]),
+    // animation.sound: as animation.timing; sets the sound, its bytes added as media.
+    r("animation.sound", r##"{"index": 1, "sound": "click"}"##, "part", &[("$S2", "animations.1", "-")]),
+    r("animation.sound", r##"{"sound": null}"##, "part,selection", &[("$Rect", "-", "-"), ("$S2", "animations.0", "-")]),
+    r(
+        "animation.sound",
+        r##"{"ids": ["$Oval"], "name": "a.mp3", "data": "SUQzAwAAAAAAAA=="}"##,
+        "",
+        &[("$Oval", "-", "-"), ("$S2", "animations.1", "-")],
+    ),
     // animation.clear: slide `id`, else the current slide: its whole animation list cleared.
     r("animation.clear", r##"{}"##, "part", &[("$S2", "animations", "-")]),
     r("animation.clear", r##"{"id": "$S3"}"##, "", &[("$S3", "animations", "-")]),
