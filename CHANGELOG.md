@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2026123007
+
 - A presentation can be read as soon as its editor is there. Its text is drawn with the fonts of the system, in the place it will have, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
 - `drawing.insert` names what an object of its `kind` does not take: `chart` without `kind: "chart"`, and the text, the look or the place of a shape on a chart, a table or a picture. Nothing is inserted then.
 
