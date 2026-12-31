@@ -6,6 +6,7 @@
 - `drawing.insert` names what an object of its `kind` does not take: `chart` without `kind: "chart"`, and the text, the look or the place of a shape on a chart, a table or a picture. Nothing is inserted then.
 - Chinese text of a presentation another program made breaks between any two characters, so its lines end where that program ends them and stay in their boxes. It was broken between words and clauses, which took more lines. A presentation made in Kition Slide keeps words and clauses together, as before.
 - A table whose style is defined in its own file is drawn in that style. It had the colours and lines of the default style.
+- The slice that stands for the second plot in a pie of pie or a bar of pie has its own colour, shadow and label ("Other" and the sum). It took the colour of another point and had no label.
 
 ## 0.2.2026122913
 

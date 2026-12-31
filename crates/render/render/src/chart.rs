@@ -35,6 +35,8 @@ mod manual_legend;
 mod marker_effect_tests;
 mod marker_effects;
 #[cfg(test)]
+mod of_pie_tests;
+#[cfg(test)]
 mod percent_error_tests;
 #[cfg(test)]
 mod pie_label_tests;
@@ -914,13 +916,18 @@ fn series_labels(c: &Chart, s: &Series) -> Option<DataLabels> {
 
 /// The text of point `i`'s label.
 fn label_text(c: &Chart, s: &Series, l: &DataLabels, i: usize, v: f64, pct: Option<f64>) -> String {
+    named_label_text(c, s, l, (i, &category_label(c, i)), v, pct)
+}
+
+/// The text of the label of a point (its number and the name of its category).
+fn named_label_text(c: &Chart, s: &Series, l: &DataLabels, (i, category): (usize, &str), v: f64, pct: Option<f64>) -> String {
     let mut parts: Vec<String> = vec![];
     let f = &l.format;
     if f.series {
         parts.push(s.title().to_string());
     }
     if f.category {
-        parts.push(category_label(c, i));
+        parts.push(category.to_string());
     }
     if l.value {
         parts.push(format_number(v, f.number_format.as_deref().or(s.number_format.as_deref())));
@@ -3141,7 +3148,8 @@ fn wall(ctx: &mut RenderContext, e: &Env, col: Rgba, p: &BezPath, cx: f64, rad: 
 
 /// Pie of pie and bar of pie: the last points (by position, value or percentage) leave the pie
 /// as one combined slice facing a smaller pie or a stacked bar that shows them, joined by series
-/// lines.
+/// lines. The combined slice is the point after the last one: that point's colour, line, shadow
+/// and label are its own.
 fn draw_of_pie(ctx: &mut RenderContext, e: &Env, area: Rect) {
     let c = e.c;
     let f = c;
@@ -3181,6 +3189,7 @@ fn draw_of_pie(ctx: &mut RenderContext, e: &Env, area: Rect) {
     let fill_of = |i: usize| point_fill_of(s, i).or(if c.vary_colors { None } else { s.fill.as_ref() });
     let line_of = |i: usize| point_line_of(s, i).or(line_opt(&s.stroke));
     let paint = |ctx: &mut RenderContext, i: usize, p: &BezPath| {
+        shadow(ctx, e, point_shadow(s, i), p, None);
         match fill_of(i) {
             Some(fl) => fill_path(ctx, e, fl, p, p.bounding_box()),
             None => solid(ctx, e, auto_color(&e.pal, c, i), p),
@@ -3198,20 +3207,20 @@ fn draw_of_pie(ctx: &mut RenderContext, e: &Env, area: Rect) {
     let mut reqs = vec![];
     let mut label = |i: usize, at: Point, dx: f64, dy: f64| {
         if let Some(l) = lbl.as_ref().and_then(|l| l.point(i)) {
-            let text = label_text(c, s, l, i, s.vals().get(i).copied().flatten().unwrap_or(0.0), Some(vals[i] / total));
+            let text = match vals.get(i) {
+                Some(v) => label_text(c, s, l, i, s.vals().get(i).copied().flatten().unwrap_or(0.0), Some(v / total)),
+                None => named_label_text(c, s, l, (i, "Other"), other, Some(other / total)),
+            };
             reqs.push(label_req(e, l, text, at, dx, dy));
         }
     };
     // The first plot: the combined slice centred on the right, the others clockwise after it.
     let other_sweep = other / total * std::f64::consts::TAU;
     let mut a = other_sweep / 2.0;
-    for (i, v) in vals.iter().enumerate() {
-        if second[i] || *v <= 0.0 {
-            continue;
-        }
+    let first = vals.iter().enumerate().filter(|(i, v)| !second[*i] && **v > 0.0).map(|(i, v)| (i, *v));
+    for (i, v) in first.chain([(n, other)]) {
         let sweep = v / total * std::f64::consts::TAU;
         let p = wedge(cen, r, a, sweep);
-        shadow(ctx, e, point_shadow(s, i), &p, None);
         paint(ctx, i, &p);
         let mid = a + sweep / 2.0;
         let pos = lbl.as_ref().and_then(|l| l.point(i)).and_then(|l| l.position);
@@ -3221,14 +3230,6 @@ fn draw_of_pie(ctx: &mut RenderContext, e: &Env, area: Rect) {
         }
         a += sweep;
     }
-    let combined = wedge(cen, r, -other_sweep / 2.0, other_sweep);
-    // The combined slice is painted like the point after the first plot's last one.
-    let combined_i = (0..n).filter(|i| !second[*i]).count();
-    match s.fill.as_ref().filter(|_| !c.vary_colors) {
-        Some(fl) => fill_path(ctx, e, fl, &combined, combined.bounding_box()),
-        None => solid(ctx, e, auto_color(&e.pal, c, combined_i), &combined),
-    }
-    stroke(ctx, e, line_opt(&s.stroke), None, 0.75, &combined);
     let top = Point::new(cen.x + r * (other_sweep / 2.0).cos(), cen.y - r * (other_sweep / 2.0).sin());
     let bottom = Point::new(top.x, cen.y + r * (other_sweep / 2.0).sin());
     let sx = x0 + (2.0 + gap_r) * r;

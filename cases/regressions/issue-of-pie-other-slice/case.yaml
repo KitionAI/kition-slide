@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-of-pie-other-slice
+feature: slide.charts.edit
+intent: The combined slice of a pie of pie or bar of pie has the colour, line, shadow and label of the point after the last one.
+layer: gate
+source:
+  kind: probe
+  from: a comparison of imported presentations with their reference PDFs (2026-12-30)
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      filter: chart::of_pie_tests
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-30"
+timeout_s: 60
