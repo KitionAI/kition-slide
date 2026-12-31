@@ -37,6 +37,12 @@
     "summary": "A run's font is not available here, so its text is drawn with a substitute and may wrap differently."
   },
   {
+    "code": "slide.missing-glyph",
+    "fixture": "check-missing-glyph.kslide",
+    "severity": "warning",
+    "summary": "No font here has a character of the text, so it is drawn as an empty box."
+  },
+  {
     "code": "slide.off-slide",
     "fixture": "check-off-slide.kslide",
     "overflow": "off-page",

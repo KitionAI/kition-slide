@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-emoji-font
+feature: slide.file.export
+intent: >-
+  Emoji were empty boxes on a slide, in its picture and in its PDF where the computer has no font for them,
+  as in a page and on a server. The kit has a font for them now, which draws them in colour: also a sign
+  asked for as an emoji (U+FE0F), in text filled with a gradient, and without taking over the numbers and
+  spaces beside it. The check names the characters no font has.
+layer: unit
+dimension: fidelity
+source:
+  kind: issue
+  from: Test of the web tools with files of other programs
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-fonts, filter: emoji_are_drawn_in_colour_by_a_font_of_the_kit }
+  - cargo-test: { package: kition-slide-text, filter: text_after_an_emoji_goes_on_in_its_own_face }
+  - cargo-test: { package: kition-slide-render, filter: an_emoji_is_drawn_in_its_own_colours }
+  - cargo-test: { package: kition-slide-kit, filter: characters_no_font_has_are_reported }
+expected:
+  - actual: exit
+    compare: exit
+    value: 0
+since: "2026-12-30"

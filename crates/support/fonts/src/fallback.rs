@@ -1,6 +1,7 @@
 //! Font fallback per grapheme cluster, and ligature caret positions.
 //!
 //! The cascade for a cluster (a base character with its marks, never split across faces) is:
+//! 0. for a sign that is to be an emoji (U+FE0F follows it), the kit's face with emoji;
 //! 1. the faces the document asks for, in order (the run's slot typeface, then the theme's script
 //!    font, `a:font[@script="Arab"]`);
 //! 2. for scripts with a platform cascade (Arabic, Hebrew, Thai, Devanagari): the kit's face for the
@@ -17,8 +18,15 @@ use skrifa::raw::TableProvider;
 use crate::script::{ScriptTag, script_of};
 use crate::{FontDb, FontFace, package};
 
+/// The face that draws emoji, in colour, and the signs no other face has. It has digits too, which another
+/// face draws.
+pub const EMOJI_FAMILY: &str = "Noto Color Emoji";
+
+/// Follows a sign that is to be shown as an emoji, not as text (Unicode Technical Standard 51).
+const EMOJI_PRESENTATION: char = '\u{FE0F}';
+
 /// Characters that never decide a face: they're drawn by whatever face the cluster gets.
-fn ignorable(c: char) -> bool {
+pub fn ignorable(c: char) -> bool {
     c.is_whitespace()
         || c.is_control()
         || matches!(c as u32, 0x200B..=0x200F | 0x202A..=0x202E | 0x2060..=0x2069 | 0xFE00..=0xFE0F | 0xFEFF | 0xE0100..=0xE01EF)
@@ -42,12 +50,30 @@ fn os_families(script: ScriptTag) -> &'static [&'static str] {
     }
 }
 
+impl FontFace {
+    /// Whether this is the face with emoji: only what no other face draws is drawn with it, and what asks
+    /// for an emoji.
+    pub fn is_emoji(&self) -> bool {
+        self.family == EMOJI_FAMILY
+    }
+
+    /// May the text after this face's go on in it, though another face would be picked for `cluster`?
+    pub fn goes_on(&self, cluster: &[char]) -> bool {
+        !self.is_emoji() && !cluster.contains(&EMOJI_PRESENTATION) && covers_cluster(self, cluster)
+    }
+}
+
 impl FontDb {
     /// The face for one grapheme cluster: the first of `chain` that draws all of it, else the
     /// kit's face for its script, else an installed face for the script, else any loaded
     /// face that draws it, else `chain[0]` (or the default face if `chain` is empty). A face the
     /// host lent is only ever one of `chain`.
     pub fn cascade(&self, cluster: &[char], chain: &[Arc<FontFace>], style: &str) -> Arc<FontFace> {
+        if cluster.contains(&EMOJI_PRESENTATION)
+            && let Some(f) = self.stand_in(EMOJI_FAMILY, "Regular").filter(|f| f.is_emoji() && covers_cluster(f, cluster))
+        {
+            return f;
+        }
         if let Some(f) = chain.iter().find(|f| covers_cluster(f, cluster)) {
             return f.clone();
         }

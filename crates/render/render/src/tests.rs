@@ -715,3 +715,32 @@ fn notes_have_the_footer_of_the_slides() {
     let notes = lay_out_notes(&p, 0, 400.0, 12.0, &RenderOpts::default()).unwrap();
     assert_eq!(notes.layout.shown[0].between((0, usize::MAX)), "1");
 }
+
+/// An emoji is drawn in its own colours, in text filled with a gradient too, and fades with the text.
+#[test]
+fn an_emoji_is_drawn_in_its_own_colours() {
+    use kition_slide_model::style::{Gradient, GradientStop};
+    let reds = |fill: Option<Fill>, alpha: f64| {
+        // A red heart.
+        let mut shape = text_shape(2, "\u{2764}\u{fe0f}", 40.0, 40.0);
+        for run in shape.text.iter_mut().flat_map(|body| &mut body.paragraphs).flat_map(|para| &mut para.runs) {
+            run.props.font_size = Some(60.0);
+            run.props.fill =
+                fill.clone().or_else(|| Some(Fill::solid(Color::from(Rgba::rgb(0, 0, 0).with_alpha(kition_slide_color::alpha_byte(alpha))))));
+        }
+        let image = render_slide(&slide_file_with(vec![shape]), 0, &RenderOpts { scale: 1.0, ..Default::default() });
+        let count = |is: &dyn Fn([u8; 4]) -> bool| image.pixels.as_chunks::<4>().0.iter().filter(|px| is(**px)).count();
+        (count(&|[r, g, b, _]| r > 180 && g < 90 && b < 90), count(&|[r, g, b, _]| r > 220 && g > 90 && g < 230 && b > 90 && b < 230))
+    };
+    if !kition_slide_fonts::FontDb::global().has_family(kition_slide_fonts::EMOJI_FAMILY) {
+        eprintln!("skipped: no kition-resources checkout");
+        return;
+    }
+    let (red, _) = reds(None, 1.0);
+    assert!(red > 400, "{red} red pixels");
+    let stop = |pos: f64, blue: u8| GradientStop { pos, color: Color::from(Rgba::rgb(0, 0, blue)) };
+    let blue = Gradient::linear(vec![stop(0.0, 255), stop(1.0, 90)], 0.0);
+    assert_eq!(reds(Some(Fill::Gradient(blue)), 1.0).0, red, "whatever the text is filled with");
+    let (faded, pale) = reds(None, 0.5);
+    assert!(faded < red / 10 && pale > 400, "half as strong: {faded} red, {pale} pale");
+}

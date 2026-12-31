@@ -1,6 +1,6 @@
 //! What [`KitDocument::check`](kition_kit::KitDocument::check) reports on slides (KHP
 //! A21): pictures and media the slide refers to but does not hold or cannot show, text that does not
-//! fit its box or is drawn past the slide's edge, fonts drawn with a substitute, placeholders left
+//! fit its box or is drawn past the slide's edge, fonts drawn with a substitute, characters no font has, placeholders left
 //! empty, shapes off or partly off the slide (measured by [`kition_slide_engine::fit`]), and
 //! pictures without alt text, slides the renderer fails on, and effects too large to draw. Shapes
 //! are named as `shape:<id>` (the ids the engine's commands take in `ids`) and, when the slide has a
@@ -13,7 +13,7 @@
 //!
 //! Codes: `slide.missing-media`, `slide.unreadable-picture`, `slide.render-failed`,
 //! `slide.text-overflow`, `slide.text-overlap`, `slide.effects-dropped`, `slide.font-substituted`,
-//! `slide.empty-placeholder`, `slide.off-slide`, `slide.text-off-slide`, `slide.partly-off-slide`,
+//! `slide.missing-glyph`, `slide.empty-placeholder`, `slide.off-slide`, `slide.text-off-slide`, `slide.partly-off-slide`,
 //! `slide.missing-alt-text`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,6 +66,7 @@ pub const CATALOGUE: &[Entry] = &[
         Severity::Warning,
         "A run's font is not available here, so its text is drawn with a substitute and may wrap differently.",
     ),
+    entry("slide.missing-glyph", Severity::Warning, "No font here has a character of the text, so it is drawn as an empty box."),
     overflow("off-page", entry("slide.off-slide", Severity::Warning, "A shape lies entirely outside the slide, so the show never displays it.")),
     overflow("off-page", entry("slide.text-off-slide", Severity::Warning, "Text is drawn past an edge of the slide, so the show cuts it off.")),
     entry("slide.empty-placeholder", Severity::Info, "A placeholder holds no text: the editor shows its prompt and the show shows nothing."),
@@ -216,6 +217,7 @@ pub fn check(pres: &SlideFile) -> Vec<Diagnostic> {
         }
         composition(pres, index, number, &mut found);
         rendered(pres, index, number, &object, &mut found);
+        missing_glyphs(pres, index, number, &on, &mut found);
     }
     repeated_layout(pres, &mut found);
     let db = kition_slide_fonts::FontDb::global();
@@ -494,6 +496,39 @@ fn rendered(pres: &SlideFile, index: usize, number: u32, object: &dyn Fn(ShapeId
             .on(target),
         );
     }
+}
+
+/// The characters of a slide's text that no font has, each drawn as an empty box.
+fn missing_glyphs(pres: &SlideFile, index: usize, number: u32, on: &dyn Fn(&Shape) -> Target, found: &mut Vec<Diagnostic>) {
+    /// At most this many of them are named.
+    const NAMED: usize = 20;
+    let (mut count, mut letters) = (0, BTreeSet::new());
+    for text in kition_slide_render::place_slide(pres, index, &kition_slide_render::RenderOpts::default()).texts {
+        for run in &text.layout.runs {
+            for (_, (_, c)) in run.glyphs.iter().zip(&run.cells).filter(|((gid, ..), (_, c))| *gid == 0 && !kition_slide_fonts::ignorable(*c)) {
+                count += 1;
+                letters.insert(*c);
+            }
+        }
+    }
+    let Some(slide) = pres.slides.get(index).filter(|_| count > 0) else { return };
+    let mut target = None;
+    kition_slide_model::walk(&slide.shapes, &mut |shape, _| {
+        if target.is_none() && shape.text.as_ref().is_some_and(|body| body.text().contains(|c| letters.contains(&c))) {
+            target = Some(on(shape));
+        }
+    });
+    let some: String = letters.iter().take(NAMED).collect();
+    let more = letters.len().saturating_sub(NAMED);
+    let more = if more > 0 { format!(" and {more} more") } else { String::new() };
+    found.push(
+        Diagnostic::new(
+            "slide.missing-glyph",
+            Severity::Warning,
+            format!("Slide {number}: no font here has {count} characters of the text (\"{some}\"{more}): each is drawn as an empty box."),
+        )
+        .on(target.unwrap_or_else(|| Target { slide: Some(number), ..Target::default() })),
+    );
 }
 
 /// The media a shape shows itself (its picture, video, audio, poster, preview, or picture fill).

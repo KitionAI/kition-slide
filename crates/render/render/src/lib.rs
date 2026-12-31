@@ -1674,10 +1674,12 @@ fn draw_layout_inner(
             {
                 if let Some(runs) = l.runs.get(index..end) {
                     text_fill::draw(ctx, rctx, runs, m, ps.opacity);
+                    emoji(ctx, runs, m, ps.opacity);
                 }
             } else if run.gradient.is_some() {
                 if let Some(runs) = l.runs.get(index..end) {
                     text_gradient::draw(ctx, runs, m, ps.opacity);
+                    emoji(ctx, runs, m, ps.opacity);
                 }
             } else {
                 for (gid, x, y) in &run.glyphs {
@@ -1692,6 +1694,36 @@ fn draw_layout_inner(
     }
 }
 
+/// Draws the emoji among `runs`, which keep their colours whatever the text is filled with.
+fn emoji(ctx: &mut RenderContext, runs: &[kition_slide_text::GlyphRun], m: Affine, opacity: f64) {
+    for run in runs.iter().filter(|run| run.face.is_emoji()) {
+        for (gid, x, y) in &run.glyphs {
+            draw_glyph(ctx, run, *gid, m * Affine::translate((*x, *y)), opacity);
+        }
+    }
+}
+
+/// Draws glyph `gid` of `run` when it is a picture in colours of its own (an emoji), faded by `alpha`.
+fn colour_glyph(ctx: &mut RenderContext, run: &kition_slide_text::GlyphRun, gid: u32, at: Affine, alpha: f64) {
+    if alpha <= 0.0 || !run.face.is_in_colour(gid) {
+        return;
+    }
+    let font = peniko::FontData::new(peniko::Blob::new(run.face.file()), run.face.index());
+    let faded = alpha < 1.0;
+    if faded {
+        ctx.push_opacity_layer(alpha as f32);
+    }
+    ctx.set_transform(at);
+    ctx.glyph_run(&mut Resources::new(), &font).font_size(run.size as f32).hint(false).fill_glyphs(std::iter::once(vello_cpu::Glyph {
+        id: gid,
+        x: 0.0,
+        y: 0.0,
+    }));
+    if faded {
+        ctx.pop_layer();
+    }
+}
+
 /// Draw glyph `gid` of `run` with its origin (on the baseline) mapped by `at`, faded by `opacity`.
 pub(crate) fn draw_glyph(ctx: &mut RenderContext, run: &kition_slide_text::GlyphRun, gid: u32, at: Affine, opacity: f64) {
     let alpha = run.alpha * opacity;
@@ -1699,10 +1731,10 @@ pub(crate) fn draw_glyph(ctx: &mut RenderContext, run: &kition_slide_text::Glyph
         return;
     }
     let path = glyph(&run.face, gid);
-    if path.elements().is_empty() {
-        return;
-    }
     let at = if run.upright { at * Affine::rotate(-std::f64::consts::FRAC_PI_2) } else { at };
+    if path.elements().is_empty() {
+        return colour_glyph(ctx, run, gid, at, alpha);
+    }
     let k = run.size / run.face.upem.max(1.0);
     let skew = if run.fake_italic { Affine::new([1.0, 0.0, -0.2, 1.0, 0.0, 0.0]) } else { Affine::IDENTITY };
     ctx.set_transform(at * skew * Affine::scale(k));

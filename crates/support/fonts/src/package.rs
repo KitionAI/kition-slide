@@ -16,8 +16,8 @@ use kition_fontbook::kition_fonts::{
     ARIMO_ITALIC_VARIABLE, ARIMO_VARIABLE, BIZUD_MINCHO_REGULAR, BIZUDP_GOTHIC_REGULAR, BRICOLAGE_GROTESQUE_VARIABLE, CALADEA_BOLD,
     CALADEA_BOLD_ITALIC, CALADEA_ITALIC, CALADEA_REGULAR, CARLITO_BOLD, CARLITO_BOLD_ITALIC, CARLITO_ITALIC, CARLITO_REGULAR, COUSINE_BOLD,
     COUSINE_BOLD_ITALIC, COUSINE_ITALIC, COUSINE_REGULAR, DROID_SANS_FALLBACK_FULL, INTER_VARIABLE, JET_BRAINS_MONO_VARIABLE, LORA_VARIABLE,
-    MA_SHAN_ZHENG_REGULAR, NANUM_GOTHIC_REGULAR, NOTO_SANS_ARABIC_VARIABLE, SCREEN_SANS_SC_BOLD, SCREEN_SANS_SC_REGULAR, SHIPPORI_MINCHO_REGULAR,
-    SMILEY_SANS_OBLIQUE, TINOS_BOLD, TINOS_BOLD_ITALIC, TINOS_ITALIC, TINOS_REGULAR,
+    MA_SHAN_ZHENG_REGULAR, NANUM_GOTHIC_REGULAR, NOTO_COL_RV1, NOTO_SANS_ARABIC_VARIABLE, SCREEN_SANS_SC_BOLD, SCREEN_SANS_SC_REGULAR,
+    SHIPPORI_MINCHO_REGULAR, SMILEY_SANS_OBLIQUE, TINOS_BOLD, TINOS_BOLD_ITALIC, TINOS_ITALIC, TINOS_REGULAR,
 };
 use kition_fontbook::{Package, PackagedFont};
 
@@ -84,8 +84,8 @@ const ARABIC_AXES: &[Axis] = &[(*b"wght", "Weight", [100.0, 400.0, 900.0], None)
 
 /// The files of the groups `kit.json` names. A character that the text's own face lacks is drawn in
 /// the first regular face that has it, Inter before the others: Chinese text is all in Droid Sans
-/// Fallback.
-pub(crate) static PACKAGE: [Shipped; 32] = [
+/// Fallback. The face with emoji has digits too, and is the last.
+pub(crate) static PACKAGE: [Shipped; 33] = [
     shipped(&DROID_SANS_FALLBACK_FULL, 256.0, [267.0, 68.0], [183.0, 137.0]),
     shipped(&INTER_VARIABLE, 2048.0, [1984.0, 494.0], [1490.0, 1118.0]).with_axes(INTER_AXES),
     shipped(&LORA_VARIABLE, 1000.0, [1006.0, 274.0], [700.0, 500.0]),
@@ -118,6 +118,7 @@ pub(crate) static PACKAGE: [Shipped; 32] = [
     shipped(&SMILEY_SANS_OBLIQUE, 1000.0, [970.0, 230.0], [778.0, 580.0]),
     shipped(&SCREEN_SANS_SC_BOLD, 1000.0, [880.0, 120.0], [733.0, 550.0]),
     shipped(&SCREEN_SANS_SC_REGULAR, 1000.0, [880.0, 120.0], [733.0, 541.0]),
+    shipped(&NOTO_COL_RV1, 1024.0, [950.0, 250.0], [717.0, 512.0]),
 ];
 
 static FONTS: [&PackagedFont; PACKAGE.len()] = {

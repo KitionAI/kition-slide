@@ -989,3 +989,20 @@ fn autofit_receipt_ignores_kept_text_3d_metadata() {
     shape.text.as_mut().unwrap().insets[0] = Some(30.0);
     assert_ne!(autofit_input(&ctx, &shape, shape.text.as_ref().unwrap(), rect), receipt);
 }
+
+/// An emoji is drawn by the kit's face for them, and the words and numbers around it by the text's.
+#[test]
+fn text_after_an_emoji_goes_on_in_its_own_face() {
+    let (p, sh) = setup("Launch \u{1f680} 2027, \u{2764}\u{fe0f}", 600.0, 100.0);
+    let l = lay(&p, &sh, 600.0, 100.0);
+    let of = |c: char| {
+        let run = l.runs.iter().find(|run| run.cells.iter().any(|(_, drawn)| *drawn == c)).unwrap();
+        run.face.clone()
+    };
+    if !of('\u{1f680}').is_emoji() {
+        eprintln!("skipped: no kition-resources checkout");
+        return;
+    }
+    assert!(of('\u{2764}').is_emoji(), "a heart that is to be an emoji");
+    assert_eq!(of('2').id(), of('L').id());
+}

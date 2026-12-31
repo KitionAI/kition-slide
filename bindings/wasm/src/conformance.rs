@@ -128,6 +128,14 @@ fn fixture(code: &str) -> SlideDocument {
                 id(&run(&mut slides, "textBox.insert", json!({ "frame": {"x": 60, "y": 360, "width": 400, "height": 40}, "text": "Speaker note" })));
             run(&mut slides, "format.fontName", json!({ "ids": [note], "fontFamily": "Nowhere Sans Pro" }));
         }
+        "slide.missing-glyph" => {
+            let note = id(&run(
+                &mut slides,
+                "textBox.insert",
+                json!({ "frame": {"x": 60, "y": 360, "width": 400, "height": 40}, "text": "Speaker \u{378}" }),
+            ));
+            run(&mut slides, "format.fontName", json!({ "ids": [note], "fontFamily": "Inter" }));
+        }
         "slide.off-slide" => {
             run(&mut slides, "shape.insert", json!({ "preset": "rect", "frame": {"x": 2000, "y": 60, "width": 80, "height": 80} }));
         }

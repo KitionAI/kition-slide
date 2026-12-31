@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A PowerPoint presentation that opens only with a password opens here with it, and stays under that password over edits, saves and a file another program saved. The editor asks for the password and tells a wrong one from a damaged file.
+- Radicals of Chinese characters (such as U+2F08), which text copied out of a PDF often holds for the characters that look the same, are drawn with those characters, in PDFs too.
+- Emoji are drawn, in colour, on slides, in pictures and in PDFs, whatever fonts the computer has; they were empty boxes where it has none. So are signs such as ✉ and ⚙.
+- `check` names the characters of a slide no font here has (`slide.missing-glyph`): each is drawn as an empty box.
 - A presentation can be read as soon as its editor is there. Its text is drawn with the fonts of the system, in the place it will have, until the kit's own fonts are downloaded. It stayed blank for up to three seconds.
 - `drawing.insert` names what an object of its `kind` does not take: `chart` without `kind: "chart"`, and the text, the look or the place of a shape on a chart, a table or a picture. Nothing is inserted then.
 

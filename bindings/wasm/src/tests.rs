@@ -822,3 +822,14 @@ fn a_picture_beside_a_slide_number_rests_on_what_a_new_shape_does() {
         .unwrap();
     assert_eq!(new_shape(&fields(&mut doc)), [true; 2]);
 }
+
+#[test]
+fn characters_no_font_has_are_reported() {
+    let mut doc = SlideDocument::create("Deck.pptx", 960, 540).unwrap();
+    let text = "Go \u{200d}\u{378}\u{378}\u{379}";
+    doc.execute("textBox.insert", json!({ "frame": {"x": 60, "y": 60, "width": 400, "height": 40}, "text": text })).unwrap();
+    let found: Vec<_> = doc.check().into_iter().filter(|d| d.code == "slide.missing-glyph").collect();
+    let [one] = &found[..] else { panic!("{found:?}") };
+    assert!(one.message.contains("has 3 characters") && one.message.contains("(\"\u{378}\u{379}\")"), "{}", one.message);
+    assert!(one.target.path.is_some() || one.target.part.is_some(), "it says where: {one:?}");
+}

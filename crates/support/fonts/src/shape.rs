@@ -49,6 +49,7 @@ pub fn shape_range(face: &FontFace, para: &str, range: Range<usize>, params: &Sh
         return Vec::new();
     };
     let mut out = Vec::with_capacity(text.len());
+    let map = |c: char| face.drawn_as(map(c));
     if let Some(at) = face.place_to_come() {
         // The font's file is still to come: ask for it, and hold a guessed room for what the page did not draw.
         if !text.is_empty() {

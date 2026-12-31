@@ -12,7 +12,7 @@ use skrifa::raw::{FileRef, TableProvider};
 use skrifa::string::StringId;
 use skrifa::{GlyphId, MetadataProvider};
 
-use kition_fontbook::PackagedFont;
+use kition_fontbook::{PackagedFont, ideograph_of_radical};
 
 use crate::package::{self, Shipped};
 
@@ -374,8 +374,30 @@ impl FontFace {
     pub fn id(&self) -> u32 {
         self.id
     }
-    /// Does the face support `c` with a character glyph rather than a range placeholder?
+    /// Does the face draw `c` with a character glyph rather than a range placeholder: its own, or
+    /// that of the ideograph a radical looks like ([`FontFace::drawn_as`])?
     pub fn covers(&self, c: char) -> bool {
+        self.has(c) || self.has(self.drawn_as(c))
+    }
+    /// Whether glyph `gid` is a picture in colours of its own, as an emoji is: its outline is empty.
+    pub fn is_in_colour(&self, gid: u32) -> bool {
+        self.to_come.is_none() && self.skrifa().is_some_and(|font| font.color_glyphs().get(GlyphId::new(gid)).is_some())
+    }
+    /// The font file, to hand to what draws it.
+    pub fn file(&self) -> Arc<dyn AsRef<[u8]> + Send + Sync> {
+        match &self.bytes {
+            FontBytes::Static(bytes) => Arc::new(*bytes),
+            FontBytes::Owned(bytes) => bytes.clone(),
+        }
+    }
+    /// The character whose glyph draws `c`: itself, or, for a radical of Chinese characters the face
+    /// lacks (U+2F00 and on, which some programs write for the ideograph), the ideograph it looks
+    /// like when the face has that. The text keeps its own character.
+    pub fn drawn_as(&self, c: char) -> char {
+        ideograph_of_radical(c).filter(|ideograph| !self.has(c) && self.has(*ideograph)).unwrap_or(c)
+    }
+    /// Has the face a character glyph for `c` itself?
+    fn has(&self, c: char) -> bool {
         if self.symbolic_ranges {
             return false;
         }
@@ -443,6 +465,7 @@ impl FontFace {
     /// Glyph id for `c` (0 = .notdef). Asked when a text is measured or drawn, so a face whose file
     /// is still to come asks for it here; its glyphs are the characters.
     pub fn glyph_for(&self, c: char) -> u32 {
+        let c = self.drawn_as(c);
         if let Some((at, font)) = self.to_come {
             package::want_text(at, self.weight, [c]);
             return if font.covers(c) { u32::from(c) } else { 0 };

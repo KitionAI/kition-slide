@@ -752,7 +752,7 @@ fn shape_cells(
         // draw them, so a phrase isn't cut into items at every space.
         let neutral = cluster.iter().all(|c| script::script_of(*c).is_none());
         let face = match prev.as_ref() {
-            Some(p) if neutral && kition_slide_fonts::covers_cluster(p, cluster) && char_style.get(a.wrapping_sub(1)) == Some(&si) => p.clone(),
+            Some(p) if neutral && p.goes_on(cluster) && char_style.get(a.wrapping_sub(1)) == Some(&si) => p.clone(),
             _ => {
                 let chain = chains.entry((si, slot, sc)).or_insert_with(|| face_chain(ctx, st, slot, sc));
                 db.cascade(cluster, chain, st.style_name)

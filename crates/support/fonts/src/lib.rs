@@ -14,7 +14,7 @@ pub mod package;
 pub mod script;
 mod shape;
 
-pub use fallback::{covers_cluster, ligature_carets};
+pub use fallback::{EMOJI_FAMILY, covers_cluster, ignorable, ligature_carets};
 pub use fontdb::{
     CJK_FALLBACK_FAMILY, FALLBACK_FAMILY, FaceRef, FontDb, FontFace, LAST_RESORT_FAMILY, base_style, east_asian_substitutes, no_system_fonts,
     substitutes, system_font_dirs,
