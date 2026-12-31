@@ -1,14 +1,14 @@
 //! Tables: cell fills from the table style (or overrides), borders, and cell text.
 
 use kition_slide_color::{Rgba, SchemeSlot};
+use kition_slide_model::Shape;
 use kition_slide_model::resolve::Ctx;
 use kition_slide_model::style::{Color, Fill, Line};
 use kition_slide_model::table::{Cell, Edge, EdgeWidth, StyledCell, Table, custom_style};
 use kition_slide_model::text::{TextBody, TextBodyExt as _, TextDirection, VerticalAlign};
-use kition_slide_model::{Shape, SlideFile};
 use kition_slide_text::Fields;
 use kurbo::{Affine, BezPath, Rect, Shape as _};
-use vello_cpu::{RenderContext, peniko};
+use vello_cpu::RenderContext;
 
 use crate::color;
 
@@ -206,9 +206,39 @@ pub fn cell_rects(t: &Table, heights: &[f64]) -> Vec<(usize, usize, Rect)> {
     out
 }
 
-pub fn draw(ctx: &mut RenderContext, pres: &SlideFile, rctx: &Ctx, t: &Table, m: Affine, _w: f64, _h: f64, fields: &dyn kition_slide_text::Fields) {
-    let _ = pres;
-    let rects = cell_rects(t, &row_heights(rctx, t, fields));
+/// The rectangles of the cells that have a fill, in table-local space; `None` when no cell has.
+/// `heights` are the drawn row heights ([`row_heights`]).
+pub fn filled_cells(rctx: &Ctx, t: &Table, heights: &[f64]) -> Option<BezPath> {
+    let mut out = BezPath::new();
+    for (r, c, rect) in cell_rects(t, heights) {
+        let filled = match t.cell(r, c).and_then(|cell| cell.fill.as_ref()) {
+            Some(fill) => !fill.is_none(),
+            None => look(rctx, t, r, c).fill.is_some(),
+        };
+        if filled {
+            out.extend(rect.path_elements(0.1));
+        }
+    }
+    (!out.elements().is_empty()).then_some(out)
+}
+
+/// Draws the table: its cells ([`draw_cells`]), then their text.
+pub fn draw(ctx: &mut RenderContext, rctx: &Ctx, t: &Table, m: Affine, heights: &[f64], fields: &dyn Fields) {
+    draw_cells(ctx, rctx, t, m, heights);
+    for (r, c, rect) in cell_rects(t, heights) {
+        let Some(cell) = t.cell(r, c) else { continue };
+        if !cell.text.shows_text() {
+            continue;
+        }
+        let body = cell_body(rctx, t, r, c, cell);
+        let tmp = cell_shape(&body);
+        crate::draw_text(ctx, rctx, &tmp, &body, rect, m, fields, None);
+    }
+}
+
+/// Draws the cells' fills and lines. `heights` are the drawn row heights ([`row_heights`]).
+pub fn draw_cells(ctx: &mut RenderContext, rctx: &Ctx, t: &Table, m: Affine, heights: &[f64]) {
+    let rects = cell_rects(t, heights);
     for (r, c, rect) in &rects {
         let Some(cell) = t.cell(*r, *c) else { continue };
         let lk = look(rctx, t, *r, *c);
@@ -269,16 +299,5 @@ pub fn draw(ctx: &mut RenderContext, pres: &SlideFile, rctx: &Ctx, t: &Table, m:
             ctx.set_stroke(kurbo::Stroke::new(width.unwrap_or(1.0).max(0.25)));
             crate::stroke::paint(ctx, &p);
         }
-    }
-    // Text.
-    for (r, c, rect) in &rects {
-        let Some(cell) = t.cell(*r, *c) else { continue };
-        if !cell.text.shows_text() {
-            continue;
-        }
-        let body = cell_body(rctx, t, *r, *c, cell);
-        let tmp = cell_shape(&body);
-        crate::draw_text(ctx, rctx, &tmp, &body, *rect, m, fields, None);
-        let _ = peniko::Fill::NonZero;
     }
 }

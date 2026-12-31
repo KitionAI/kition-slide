@@ -279,6 +279,39 @@ fn a_table_is_drawn_in_the_style_its_file_defines() {
 }
 
 #[test]
+fn a_tables_shadow_and_reflection_come_from_its_filled_cells() {
+    use kition_slide_model::style::{RectAlign, Reflection, Shadow};
+    let draw = |effects: Effects, clear: bool| {
+        let mut t = Table::new(2, 2, 200.0, 50.0);
+        t.style = "none".into();
+        for cell in t.rows.iter_mut().flat_map(|row| &mut row.cells) {
+            cell.fill = Some(Fill::solid(Color::rgb(kition_slide_model::Rgb(0, 0, 255))));
+        }
+        if clear {
+            t.cell_mut(1, 1).unwrap().fill = Some(Fill::None);
+        }
+        let frame = Some(Xfrm::new(100.0, 100.0, 200.0, 100.0));
+        let table = Shape { id: ShapeId(610), xfrm: frame, kind: ShapeKind::Table(t), effects: Some(effects), ..Default::default() };
+        render_slide(&slide_file_with(vec![table]), 0, &RenderOpts { scale: 1.0, ..Default::default() })
+    };
+    const WHITE: [u8; 4] = [255, 255, 255, 255];
+    // A shadow 20 points to the right, black: under the cells that have a fill only.
+    let shadow = Shadow { distance: 20.0, ..Shadow::new(Color::rgb(kition_slide_model::Rgb(0, 0, 0))) };
+    let img = draw(Effects { shadow: Some(shadow.clone()), ..Default::default() }, true);
+    assert_eq!((img.pixel(150, 125), img.pixel(310, 125), img.pixel(310, 175)), ([0, 0, 255, 255], [0, 0, 0, 255], WHITE));
+    // One a fifth as high stands on the edge it is aligned to: over the top or, flipped, below.
+    let low = Shadow { distance: 0.0, sy: -0.2, align: Some(RectAlign::Bottom), ..shadow };
+    let img = draw(Effects { shadow: Some(low), ..Default::default() }, false);
+    assert_eq!((img.pixel(150, 210), img.pixel(150, 230)), ([0, 0, 0, 255], WHITE));
+    // The reflection begins at the bottom edge and fades out over half the height.
+    let reflection = Reflection { start_alpha: 1.0, end_alpha: 0.0, end_pos: 0.5, ..Default::default() };
+    let img = draw(Effects { reflection: Some(reflection), ..Default::default() }, false);
+    let (near, far) = (img.pixel(150, 203), img.pixel(150, 270));
+    assert!(near[2] == 255 && near[0] < 40, "the cells' blue: {near:?}");
+    assert_eq!(far, WHITE);
+}
+
+#[test]
 fn table_rows_of_zero_height_grow_to_fit_text() {
     // pandoc and python-pptx write `<a:tr h="0">`: the stored row height is only a minimum.
     let mut t = Table::new(3, 2, 300.0, 0.0);

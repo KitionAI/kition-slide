@@ -36,9 +36,9 @@ use kition_slide_color::Rgba;
 use kition_slide_fonts::FontDb;
 use kition_slide_geom::preset::{self, FillMode, Geometry, SubPath};
 use kition_slide_model::resolve::{self, Ctx};
-use kition_slide_model::style::{Effects, Fill, Line};
+use kition_slide_model::style::{Effects, Fill, Line, RectAlign};
 use kition_slide_model::text::{TextBody, TextBodyExt as _};
-use kition_slide_model::{Geom, PhType, Shape, ShapeId, ShapeKind, Slide, SlideFile};
+use kition_slide_model::{Geom, PhType, Shape, ShapeId, ShapeKind, Slide, SlideFile, Table};
 use kition_slide_text::datetime::{self, DateTime};
 use kition_slide_text::{Fields, Opts};
 use kurbo::{Affine, BezPath, PathEl, Point, Rect, Shape as _, Vec2};
@@ -824,7 +824,7 @@ impl Renderer {
                     self.shape(ctx, f, rctx, &c, animated * gm, depth + 1);
                 }
             }
-            ShapeKind::Table(t) => table::draw(ctx, f.pres, rctx, t, m, x.width, x.height, &f.fields),
+            ShapeKind::Table(t) => self.table(ctx, f, rctx, s, t, m, x.width),
             ShapeKind::Chart(c) => chart::draw(ctx, rctx, c, m, x.width, x.height),
             ShapeKind::Ink { strokes } => {
                 for sk in strokes {
@@ -1084,6 +1084,30 @@ impl Renderer {
         }
     }
 
+    /// A table over its shadow and glow, which its filled cells cast, and its reflection: its cells
+    /// without their text, as a shape's shows its fill and outline.
+    fn table(&mut self, ctx: &mut RenderContext, f: &Frame, rctx: &Ctx, s: &Shape, t: &Table, m: Affine, w: f64) {
+        let heights = table::row_heights(rctx, t, &f.fields);
+        let h = heights.iter().sum::<f64>();
+        let effects = s.effects.as_ref().filter(|e| **e != Effects::default());
+        let fits = effects.is_none_or(|e| effects_fit(e, m, w, h));
+        if !fits {
+            self.skipped_effects.push(s.id);
+        }
+        let effects = effects.filter(|_| fits);
+        if let Some(e) = effects
+            && let Some(cells) = table::filled_cells(rctx, t, &heights)
+        {
+            let cells = SubPath { path: cells, fill: FillMode::Norm, stroke: false, even_odd: false };
+            let geo = Geometry { paths: vec![cells], text_rect: Rect::ZERO, handles: Vec::new(), sites: Vec::new() };
+            self.effects_below(ctx, rctx, e, None, &geo, &None, None, m, w, h);
+        }
+        table::draw(ctx, rctx, t, m, &heights, &f.fields);
+        if let Some(rf) = effects.and_then(|e| e.reflection.as_ref()) {
+            reflected(ctx, rf, m, w, h, |ctx, mirrored| table::draw_cells(ctx, rctx, t, mirrored, &heights));
+        }
+    }
+
     fn effects_below(
         &mut self,
         ctx: &mut RenderContext,
@@ -1116,7 +1140,7 @@ impl Renderer {
         if let Some(sh) = &e.shadow {
             let c = rctx.color(&sh.color, ph);
             let d = Vec2::new(sh.angle.to_radians().cos(), sh.angle.to_radians().sin()) * sh.distance;
-            let c0 = Point::new(w / 2.0, h / 2.0);
+            let c0 = shadow_anchor(sh.align, Rect::new(0.0, 0.0, w, h));
             let local = Affine::translate(c0.to_vec2())
                 * Affine::new([sh.sx, sh.ky.to_radians().tan(), sh.kx.to_radians().tan(), sh.sy, 0.0, 0.0])
                 * Affine::translate(-c0.to_vec2());
@@ -1145,8 +1169,24 @@ impl Renderer {
     }
 }
 
-/// A reflection: the shape's fill and outline mirrored about its bottom edge, `dist` below it and
-/// scaled by `sy`, blurred, fading from the start to the end opacity over `end_pos` of its height.
+/// The point of `b` a shadow is scaled and skewed about (DrawingML's `algn`: the bottom's middle
+/// where a file is silent).
+pub(crate) fn shadow_anchor(align: Option<RectAlign>, b: Rect) -> Point {
+    let (x, y) = match align.unwrap_or(RectAlign::Bottom) {
+        RectAlign::TopLeft => (b.x0, b.y0),
+        RectAlign::Top => (b.center().x, b.y0),
+        RectAlign::TopRight => (b.x1, b.y0),
+        RectAlign::Left => (b.x0, b.center().y),
+        RectAlign::Center => (b.center().x, b.center().y),
+        RectAlign::Right => (b.x1, b.center().y),
+        RectAlign::BottomLeft => (b.x0, b.y1),
+        RectAlign::Bottom => (b.center().x, b.y1),
+        RectAlign::BottomRight => (b.x1, b.y1),
+    };
+    Point::new(x, y)
+}
+
+/// A reflection: the shape's fill and outline mirrored ([`reflected`]).
 #[allow(clippy::too_many_arguments)]
 fn reflection(
     ctx: &mut RenderContext,
@@ -1162,6 +1202,47 @@ fn reflection(
     h: f64,
     shape: &kition_slide_geom::Xfrm,
 ) {
+    reflected(ctx, rf, m, w, h, |ctx, mm| {
+        if let Some(fl) = fill {
+            let fixed_picture = if let Fill::Picture(picture) = fl
+                && !picture.rotate_with_shape
+            {
+                let (bounds, paint_m) = paint::picture_shape_frame(picture, Rect::new(0.0, 0.0, w, h), mm, shape, &geo.outline());
+                Some((picture, bounds, paint_m))
+            } else {
+                None
+            };
+            for sp in geo.paths.iter().filter(|p| p.fill != FillMode::None) {
+                if let Some((picture, bounds, paint_m)) = fixed_picture {
+                    ctx.set_transform(mm);
+                    ctx.push_clip_layer(&sp.path);
+                    ctx.set_transform(paint_m);
+                    paint::picture(ctx, rctx, picture, fill_ph, bounds, paint_m, None);
+                    ctx.pop_layer();
+                } else {
+                    paint::fill_path(ctx, rctx, fl, fill_ph, &sp.path, Rect::new(0.0, 0.0, w, h), mm, sp.fill, 1.0, rctx.pres);
+                }
+            }
+        }
+        if line.fill.as_ref().is_some_and(|f| !f.is_none()) {
+            let lw = line.width.unwrap_or(0.75).max(0.0);
+            for sp in geo.paths.iter().filter(|p| p.stroke) {
+                stroke(ctx, rctx, line, line_ph, &sp.path, mm, lw, 1.0, false);
+            }
+        }
+    });
+}
+
+/// What `draw` draws in a `w` x `h` box, mirrored about the box's bottom edge, `dist` below it and
+/// scaled by `sy`, blurred, fading from the start to the end opacity over `end_pos` of its height.
+fn reflected(
+    ctx: &mut RenderContext,
+    rf: &kition_slide_model::style::Reflection,
+    m: Affine,
+    w: f64,
+    h: f64,
+    draw: impl FnOnce(&mut RenderContext, Affine),
+) {
     let sy = if rf.sy.is_finite() && rf.sy.abs() > 1e-3 { rf.sy.abs().min(10.0) } else { 1.0 };
     let dist = if rf.distance.is_finite() { rf.distance } else { 0.0 };
     // Local y = h (the bottom edge) lands `dist` below the shape; y = 0 lands sy·h further down.
@@ -1169,33 +1250,7 @@ fn reflection(
     let k = scale_of(m);
     ctx.set_transform(Affine::IDENTITY);
     ctx.push_layer(None, None, None, None, Some(blur(rf.blur.max(0.0) * 0.5 * k)));
-    if let Some(fl) = fill {
-        let fixed_picture = if let Fill::Picture(picture) = fl
-            && !picture.rotate_with_shape
-        {
-            let (bounds, paint_m) = paint::picture_shape_frame(picture, Rect::new(0.0, 0.0, w, h), mm, shape, &geo.outline());
-            Some((picture, bounds, paint_m))
-        } else {
-            None
-        };
-        for sp in geo.paths.iter().filter(|p| p.fill != FillMode::None) {
-            if let Some((picture, bounds, paint_m)) = fixed_picture {
-                ctx.set_transform(mm);
-                ctx.push_clip_layer(&sp.path);
-                ctx.set_transform(paint_m);
-                paint::picture(ctx, rctx, picture, fill_ph, bounds, paint_m, None);
-                ctx.pop_layer();
-            } else {
-                paint::fill_path(ctx, rctx, fl, fill_ph, &sp.path, Rect::new(0.0, 0.0, w, h), mm, sp.fill, 1.0, rctx.pres);
-            }
-        }
-    }
-    if line.fill.as_ref().is_some_and(|f| !f.is_none()) {
-        let lw = line.width.unwrap_or(0.75).max(0.0);
-        for sp in geo.paths.iter().filter(|p| p.stroke) {
-            stroke(ctx, rctx, line, line_ph, &sp.path, mm, lw, 1.0, false);
-        }
-    }
+    draw(ctx, mm);
     // Fade from the mirrored bottom edge (local y = h) over end_pos of the height.
     ctx.set_transform(mm);
     ctx.push_layer(None, Some(peniko::BlendMode::new(peniko::Mix::Normal, peniko::Compose::DestIn)), None, None, None);

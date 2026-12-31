@@ -524,6 +524,8 @@ fn frame(imp: &mut Imp, part: &Part, ctx: &mut IdCtx, e: &El, depth: usize) -> S
     if let Some(gd) = gd {
         if let Some(tbl) = gd.child("tbl") {
             s.kind = ShapeKind::Table(table(imp, part, tbl));
+            // Its shadow, glow and reflection are among the table's own properties.
+            s.effects = tbl.child("tblPr").and_then(|pr| pr.child("effectLst")).map(dml::effects);
             return s;
         }
         if let Some(c) = gd.child("chart")

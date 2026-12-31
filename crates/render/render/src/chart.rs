@@ -692,24 +692,7 @@ fn shadow(ctx: &mut RenderContext, e: &Env, sh: Option<&Shadow>, path: &BezPath,
         return;
     }
     let b = path.bounding_box();
-    let anchor = |a: &str| -> Point {
-        let x = if a.ends_with('l') {
-            b.x0
-        } else if a.ends_with('r') {
-            b.x1
-        } else {
-            b.center().x
-        };
-        let y = if a.starts_with('t') {
-            b.y0
-        } else if a.starts_with('b') {
-            b.y1
-        } else {
-            b.center().y
-        };
-        Point::new(x, y)
-    };
-    let o = anchor(sh.align.map_or("b", kition_slide_model::style::rect_align_xml)).to_vec2();
+    let o = crate::shadow_anchor(sh.align, b).to_vec2();
     let d = kurbo::Vec2::new(sh.angle.to_radians().cos(), sh.angle.to_radians().sin()) * sh.distance;
     let local =
         Affine::translate(o) * Affine::new([sh.sx, sh.ky.to_radians().tan(), sh.kx.to_radians().tan(), sh.sy, 0.0, 0.0]) * Affine::translate(-o);

@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use kition_slide_geom::Xfrm;
-use kition_slide_model::style::Fill;
+use kition_slide_model::style::{Effects, Fill};
 use kition_slide_model::table::Table;
 use kition_slide_model::text::Hyperlink;
 use kition_slide_model::{Geom, PhType, Shape, ShapeId, ShapeKind, ShapeStyle, walk};
@@ -378,7 +378,7 @@ pub fn shape(w: &mut W, x: &mut Exp, o: &mut Out, cx: &mut Ctx, s: &Shape, depth
             let id = cx.id_for(s);
             frame_open(w, x, o, id, s);
             w.open("a:graphicData", A::new().a("uri", "http://schemas.openxmlformats.org/drawingml/2006/table"));
-            table(w, x, o, t);
+            table(w, x, o, t, s.effects.as_ref());
             w.close("a:graphicData");
             frame_close(w);
         }
@@ -526,7 +526,7 @@ fn frame_close(w: &mut W) {
     w.close("p:graphicFrame");
 }
 
-fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
+fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table, effects: Option<&Effects>) {
     let mut t = t.clone();
     t.normalize();
     w.open0("a:tbl");
@@ -544,6 +544,9 @@ fn table(w: &mut W, x: &mut Exp, o: &mut Out, t: &Table) {
             .t("bandRow", t.band_row)
             .t("bandCol", t.band_col),
     );
+    if let Some(fx) = effects {
+        dml::effects(w, fx);
+    }
     w.elt("a:tableStyleId", &guid);
     crate::member_ids::write(w, &t);
     w.close("a:tblPr");
