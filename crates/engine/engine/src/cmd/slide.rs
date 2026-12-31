@@ -211,23 +211,9 @@ fn new(s: &mut Session, p: &Value) -> Result<Value> {
             slide.shapes = super::components::compose(doc, layout, page, at)?;
         }
         let id = slide.id;
-        // Inherit the section of the slide before.
-        let section = at.checked_sub(1).and_then(|i| doc.slides.get(i)).and_then(|prev| doc.section_of(prev.id));
         doc.slides.insert(at, Arc::new(slide));
         show_footers(doc, at);
-        if let Some(si) = section
-            && let Some(sec) = doc.sections.get_mut(si)
-        {
-            let pos = at
-                .checked_sub(1)
-                .and_then(|i| doc.slides.get(i))
-                .and_then(|prev| sec.slides.iter().position(|x| *x == prev.id))
-                .map(|k| k + 1)
-                .unwrap_or(sec.slides.len());
-            sec.slides.insert(pos.min(sec.slides.len()), id);
-        } else if let Some(first) = doc.sections.first_mut() {
-            first.slides.insert(0, id);
-        }
+        include_in_section(doc, at, &[id]);
         sel.slide = at;
         sel.slides = vec![id];
         sel.shapes.clear();
@@ -245,17 +231,11 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
         for (k, i) in indices.iter().enumerate() {
             let Some(src) = doc.slides.get(*i).map(|x| x.as_ref().clone()) else { continue };
             let copy = super::edit::copy_slide(doc, &src, false);
-            let section = doc.section_of(src_id(doc, *i));
             let at = (last + 1 + k).min(doc.slides.len());
             new_ids.push(copy.id);
-            let nid = copy.id;
             doc.slides.insert(at, Arc::new(copy));
-            if let Some(si) = section
-                && let Some(sec) = doc.sections.get_mut(si)
-            {
-                sec.slides.push(nid);
-            }
         }
+        include_in_section(doc, last + 1, &new_ids);
         sel.slide = (last + new_ids.len()).min(doc.slides.len().saturating_sub(1));
         sel.slides = new_ids.clone();
         sel.shapes.clear();
@@ -264,8 +244,18 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
     })
 }
 
-fn src_id(doc: &SlideFile, i: usize) -> SlideId {
-    doc.slides.get(i).map(|s| s.id).unwrap_or_default()
+/// New slides and duplicates form one block after their predecessor. Keep the section in
+/// deck order too: adding a section splits its list at the chosen slide.
+fn include_in_section(doc: &mut SlideFile, at: usize, ids: &[SlideId]) {
+    let previous = at.checked_sub(1).and_then(|i| doc.slides.get(i)).map(|slide| slide.id);
+    if let Some(previous) = previous
+        && let Some(section) = doc.section_of(previous).and_then(|i| doc.sections.get_mut(i))
+    {
+        let pos = section.slides.iter().position(|id| *id == previous).map_or(section.slides.len(), |i| i + 1);
+        section.slides.splice(pos..pos, ids.iter().copied());
+    } else if let Some(first) = doc.sections.first_mut() {
+        first.slides.splice(..0, ids.iter().copied());
+    }
 }
 
 fn delete(s: &mut Session, p: &Value) -> Result<Value> {

@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-16
+feature: slide.slides.sections
+intent: >-
+  Duplicate slides appear in their section in deck order, including when several sections are selected.
+  Starting and removing a later section must leave the copies before it and their notes intact.
+layer: gate
+source:
+  kind: issue
+  from: "KitionAI/kition-slide#16"
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: duplicated_slides_in_sections
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 60

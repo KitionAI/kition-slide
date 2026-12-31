@@ -361,6 +361,39 @@ fn sections_survive_save_and_reopen() {
 }
 
 #[test]
+fn duplicated_slides_in_sections_stay_before_a_later_section() {
+    let mut doc = new_deck();
+    let first = slide_at(&mut doc, 0);
+    let last = id_of(&exec(&mut doc, "slide.new", json!({ "title": "Appendix" })));
+    exec(&mut doc, "section.add", json!({ "name": "Main", "slide": first }));
+    let copy = exec(&mut doc, "slide.duplicate", json!({ "ids": [first] }))["ids"][0].clone();
+    exec(&mut doc, "slide.notes", json!({ "id": copy, "text": "Keep me" }));
+    let extra = id_of(&exec(&mut doc, "section.add", json!({ "name": "Extra", "slide": last })));
+    exec(&mut doc, "section.remove", json!({ "id": extra, "slides": true }));
+    let deck = exec(&mut doc, "file.inspect", json!({}));
+    assert_eq!(deck["slides"][1]["notes"], "Keep me");
+    assert_eq!(deck["sections"][0]["slides"], json!([first, copy]));
+    assert_eq!(deck["slides"].as_array().map(Vec::len), Some(2));
+    assert_survives_save_and_reopen(&mut doc);
+}
+
+#[test]
+fn duplicated_slides_in_sections_follow_the_last_selected_slide() {
+    let mut doc = new_deck();
+    let first = slide_at(&mut doc, 0);
+    let middle = id_of(&exec(&mut doc, "slide.new", json!({ "title": "Plan" })));
+    let last = id_of(&exec(&mut doc, "slide.new", json!({ "title": "Budget" })));
+    exec(&mut doc, "section.add", json!({ "name": "Intro", "slide": first }));
+    exec(&mut doc, "section.add", json!({ "name": "Main", "slide": middle }));
+    let copies = exec(&mut doc, "slide.duplicate", json!({ "ids": [middle, first] }))["ids"].clone();
+    let deck = exec(&mut doc, "file.inspect", json!({}));
+    assert_eq!(deck["sections"][0]["slides"], json!([first]));
+    assert_eq!(deck["sections"][1]["slides"], json!([middle, copies[0], copies[1], last]));
+    assert_eq!(deck["slides"][3]["title"], "Plan");
+    assert_survives_save_and_reopen(&mut doc);
+}
+
+#[test]
 fn arranged_objects_survive_save_and_reopen() {
     let mut doc = new_deck();
     exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
