@@ -259,7 +259,7 @@ features:
     status: has
     commands: [file.export]
     paths: [crates/engine/engine/src/cmd/movie.rs, crates/render/render/src/transition/**, crates/render/render/src/paint.rs, web/src/App.tsx]
-    cases: [slide.file.movie/timed-deck]
+    cases: [slide.file.movie/timed-deck, regressions/issue-film-follows-the-show]
     since: "2026-12-14"
   - id: slide.file.export
     title: "Export and render a slide"

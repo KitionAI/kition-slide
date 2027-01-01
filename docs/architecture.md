@@ -278,7 +278,9 @@ renders stereo audio at 48 kHz against the same frame boundaries. The SDK's
 `kition-media-assembly` encodes H.264 and optional AAC into one MP4 as frames arrive.
 The editor and the export tool call `file.export` with the same options.
 
-The movie draws every transition and animation as the show does. An animation repeated until the next
+The movie draws every transition and animation as the show does. A slide with an advance time stays
+as long in both: its transition, then that time or its own main steps if they take longer
+(`Playback::stay_ms`). Both play its main steps one after another from when it is in. An animation repeated until the next
 click repeats once, or on to the slide's end where no click follows. Object-click triggers require
 input and do not run in the movie.
 

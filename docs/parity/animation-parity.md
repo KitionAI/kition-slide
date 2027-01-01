@@ -83,4 +83,4 @@ way from before and after, and from its other options.
 | Motion paths | the path, walked by its length |
 | A paragraph, a word or a letter of a text build | the effect on it, one after another |
 | Dim, hide and hide on the next click after an animation | the object takes the colour or goes |
-| Sounds and media Play/Pause/Stop | played by the show and mixed into the movie; a playing video lies over the slide |
+| Sounds and media Play/Pause/Stop | played by the show and, at the same times, in the movie; a playing video lies over the slide |

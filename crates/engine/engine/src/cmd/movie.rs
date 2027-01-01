@@ -9,12 +9,12 @@ use kition_media_assembly::{Mix, MovieWriter, RawFrames};
 use kition_slide_media::{Bytes, ClipParams, Frame, Player, VideoDecoder, VoiceSpec, probe};
 use kition_slide_model::{MediaId, ShapeId, ShapeKind, SlideFile, style, walk};
 use kition_slide_render::{
-    CueKind, Image, Moment, Playback, RenderOpts, ShapeState, TransitionStills, picked_transition, render_morph, render_slide_played,
-    transition_moves_parts,
+    CueKind, Image, Moment, Playback, RenderOpts, ShapeState, TransitionStills, picked_transition, render_morph, render_slide, transition_moves_parts,
 };
 use serde_json::Value;
 
 use super::{bad, bool_or, f64_or};
+use crate::motion::{hide, resting};
 use crate::{EngineError, Result};
 
 const RATE: u32 = 48_000;
@@ -34,8 +34,66 @@ struct Clip {
     hide: bool,
     rewind: bool,
     full_screen: bool,
-    /// When it starts, in seconds from the page's first frame.
+    /// The stretches of its page it plays in, in order.
+    runs: Vec<Run>,
+}
+
+/// A stretch a clip plays in, in seconds from its page's first frame: from `at`, where the clip is
+/// `from` seconds into its played range, until `until`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Run {
     at: f64,
+    from: f64,
+    until: f64,
+    then: Then,
+}
+
+/// What ends a [`Run`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Then {
+    /// The clip's own end.
+    Ended,
+    Paused,
+    Stopped,
+}
+
+/// Where a clip is at a moment of its page.
+enum Place {
+    /// At its start: it has not begun, or was stopped.
+    Ready,
+    /// So many seconds into its played range, playing or paused there.
+    Within(f64),
+    Ended,
+}
+
+/// How far into a clip `length` seconds long a run is, `after` seconds after it began.
+fn within(run: &Run, after: f64, length: f64, looping: bool) -> f64 {
+    let at = run.from + after;
+    if looping && length.is_finite() { at % length } else { at }
+}
+
+/// The stretches a clip plays in that starts by itself at `start` and is then played, paused or
+/// stopped at the times of `cues`, as the slide show does it: a pause plays again what it finds
+/// paused, and a clip that came to its end or was stopped starts anew.
+fn runs(start: Option<f64>, cues: &[(f64, CueKind)], length: f64, looping: bool) -> Vec<Run> {
+    let begin = |at: f64, from: f64| Run { at, from, until: if looping { f64::INFINITY } else { at + length - from }, then: Then::Ended };
+    let mut out: Vec<Run> = start.map(|at| begin(at, 0.0)).into_iter().collect();
+    for &(at, kind) in cues {
+        let last = out.last_mut();
+        let playing = last.as_ref().is_some_and(|run| at < run.until);
+        match (kind, last) {
+            (CueKind::Play(_), _) if playing => {}
+            (CueKind::Pause(_), Some(run)) if playing => (run.until, run.then) = (at, Then::Paused),
+            (CueKind::Play(_) | CueKind::Pause(_), last) => {
+                let from = last.filter(|run| run.then == Then::Paused).map_or(0.0, |run| within(run, run.until - run.at, length, looping));
+                out.push(begin(at, from));
+            }
+            (CueKind::Stop(_), Some(run)) if playing => (run.until, run.then) = (at, Then::Stopped),
+            (CueKind::Stop(_), Some(run)) if run.then == Then::Paused => run.then = Then::Stopped,
+            _ => {}
+        }
+    }
+    out
 }
 
 impl Clip {
@@ -49,12 +107,29 @@ impl Clip {
             return Err(failed(format!("{} lacks the required media track", item.name)));
         }
         let voice = VoiceSpec { clip: settings, looping: false, duration: info.duration(), audio: info.audio.is_some() && settings.volume > 0.0 };
-        Ok(Self { shape, id, data: item.data.clone(), voice, across: false, video, hide: false, rewind: false, full_screen: false, at: 0.0 })
+        Ok(Self { shape, id, data: item.data.clone(), voice, across: false, video, hide: false, rewind: false, full_screen: false, runs: Vec::new() })
+    }
+
+    /// This clip, a sound played once from `at`.
+    fn once(self, at: f64) -> Self {
+        Self { runs: runs(Some(at), &[], self.length(), false), ..self }
     }
 
     fn length(&self) -> f64 {
         let (start, end) = self.voice.clip.range(self.voice.duration);
         end - start
+    }
+
+    /// Where it is `elapsed` seconds into its page.
+    fn place(&self, elapsed: f64) -> Place {
+        let Some(run) = self.runs.iter().rev().find(|run| run.at <= elapsed + 1e-9) else { return Place::Ready };
+        let after = |seconds: f64| Place::Within(within(run, seconds.max(0.0), self.length(), self.voice.looping));
+        match run.then {
+            _ if elapsed < run.until => after(elapsed - run.at),
+            Then::Paused => after(run.until - run.at),
+            Then::Stopped => Place::Ready,
+            Then::Ended => Place::Ended,
+        }
     }
 }
 
@@ -67,7 +142,10 @@ struct Page {
     steps: Vec<usize>,
     clips: Vec<Clip>,
     gifs: Vec<ShapeId>,
-    skip: Vec<ShapeId>,
+    /// The audio's icons: what a person clicks on, not a picture of the film.
+    icons: Vec<ShapeId>,
+    /// What shows only while it plays, never during a transition.
+    resting: Vec<ShapeId>,
 }
 
 impl Page {
@@ -75,25 +153,22 @@ impl Page {
         let slide = &doc.slides[index];
         let playback = if doc.show.without_animation { Playback::default() } else { Playback::new(doc, index) };
         let steps = playback.built();
-        let builds = steps.iter().map(|&i| playback.steps()[i].length_ms).sum::<f64>() / 1000.0;
+        let builds = playback.length_ms() / 1000.0;
         let tr = slide.transition.as_ref();
         let transition = tr.filter(|t| !matches!(t.kind.as_str(), "none" | "cut")).map_or(0.0, |t| t.duration_ms as f64 / 1000.0);
         // The animations begin once the slide has come in.
         let mut hold = fallback.max(transition + builds);
-        // When, in seconds from the page's first frame, the animations play what `kind` picks.
-        let cues = |kind: &dyn Fn(CueKind) -> Option<MediaId>| {
-            let mut at = transition;
-            let mut found = Vec::new();
-            for &step in &steps {
-                found
-                    .extend(playback.cues().iter().filter(|cue| cue.step == step).filter_map(|cue| Some((at + cue.at_ms / 1000.0, kind(cue.kind)?))));
-                at += playback.steps()[step].length_ms / 1000.0;
-            }
-            found
-        };
+        // What the animations do besides moving shapes, each with when, in seconds from the page's first frame.
+        let mut cues = Vec::new();
+        let mut at = transition;
+        for &step in &steps {
+            cues.extend(playback.cues().iter().filter(|cue| cue.step == step).map(|cue| (at + cue.at_ms / 1000.0, cue.kind)));
+            at += playback.steps()[step].length_ms / 1000.0;
+        }
+        cues.sort_by(|(a, _), (b, _)| a.total_cmp(b));
         let mut clips = Vec::new();
         let mut gifs = Vec::new();
-        let mut skip = Vec::new();
+        let mut icons = Vec::new();
         let mut media = Vec::new();
         let mut hidden = None;
         walk(&slide.shapes, &mut |shape, depth| {
@@ -114,8 +189,7 @@ impl Page {
         });
         for (id, media) in media {
             if !media.video {
-                // Audio controls are interactive editor affordances.
-                skip.push(id);
+                icons.push(id);
                 if !sound || media.volume <= 0.0 {
                     continue;
                 }
@@ -127,34 +201,53 @@ impl Page {
             clip.hide = media.hide_while_not_playing;
             clip.rewind = media.rewind;
             clip.full_screen = media.full_screen;
-            // One an animation plays waits for it.
-            if !media.autoplay
-                && let Some((at, _)) = cues(&|kind| (kind == CueKind::Play(id)).then_some(media.media)).first()
-            {
-                clip.at = *at;
-            }
-            if !clip.across && !clip.voice.looping && clip.length().is_finite() {
-                hold = hold.max(clip.at + clip.length());
+            let own: Vec<_> = cues
+                .iter()
+                .copied()
+                .filter(|(_, kind)| matches!(kind, CueKind::Play(of) | CueKind::Pause(of) | CueKind::Stop(of) if *of == id))
+                .collect();
+            // One an animation plays waits for it. Nobody clicks on one that waits for a click: it
+            // plays as the slide is in, like one that plays by itself.
+            let waits = !media.autoplay && own.iter().any(|(_, kind)| matches!(kind, CueKind::Play(_)));
+            clip.runs = runs((!waits).then_some(transition), &own, clip.length(), clip.voice.looping);
+            if !clip.across {
+                hold = clip.runs.iter().map(|run| run.until).filter(|until| until.is_finite()).fold(hold, f64::max);
             }
             clips.push(clip);
         }
         if sound && let Some(id) = tr.and_then(|t| t.sound) {
-            clips.push(Clip::new(doc, id, None, false, ClipParams::default())?);
+            clips.push(Clip::new(doc, id, None, false, ClipParams::default())?.once(0.0));
         }
         if sound {
-            for (at, id) in cues(&|kind| if let CueKind::Sound(id) = kind { Some(id) } else { None }) {
-                let clip = Clip { at, ..Clip::new(doc, id, None, false, ClipParams::default())? };
+            for (at, kind) in &cues {
+                let CueKind::Sound(id) = kind else { continue };
+                let clip = Clip::new(doc, *id, None, false, ClipParams::default())?;
                 hold = hold.max(at + clip.length());
-                clips.push(clip);
+                clips.push(clip.once(*at));
             }
         }
+        // A slide with a time of its own stays as long as it does in a show.
         if doc.show.use_timings
-            && let Some(ms) = tr.and_then(|t| t.advance_after_ms)
+            && let Some(after) = tr.and_then(|t| t.advance_after_ms)
         {
-            hold = ms as f64 / 1000.0;
+            hold = transition + playback.stay_ms(after) / 1000.0;
         }
-        let page = Self { index, first: 0, end: 0, transition: transition.min(hold), playback, steps, clips, gifs, skip };
+        let page = Self { index, first: 0, end: 0, transition, playback, steps, clips, gifs, icons, resting: resting(slide) };
         Ok((page, hold))
+    }
+
+    /// The states the animations have the shapes in at `moment`, without what is not in the film's pictures.
+    fn states(&self, moment: &Moment) -> HashMap<ShapeId, ShapeState> {
+        let mut states = self.playback.states(moment);
+        hide(&mut states, self.icons.iter().copied());
+        states
+    }
+
+    /// The states during a transition, in which no clip plays.
+    fn still(&self, moment: &Moment) -> HashMap<ShapeId, ShapeState> {
+        let mut states = self.states(moment);
+        hide(&mut states, self.resting.iter().copied());
+        states
     }
 
     fn moment(&self, seconds: f64) -> Moment<'_> {
@@ -189,38 +282,43 @@ fn soundtrack(pages: &[Page], raw: &RawFrames) -> Result<Option<Mix>> {
     let mut player = Player::new(None);
     let mut key = 0;
     for page in pages {
-        let mut stop = Vec::new();
-        let mut clips: Vec<&Clip> = page.clips.iter().filter(|c| c.voice.audio).collect();
-        clips.sort_by(|a, b| a.at.total_cmp(&b.at));
-        let mut from = sample(page.first) as usize;
-        let last = sample(page.end) as usize;
+        let (first, last) = (sample(page.first) as usize, sample(page.end) as usize);
         pcm.resize(last, 0.0);
-        for c in clips {
-            // What plays already, up to where this one starts.
-            let at = (sample(page.first) as usize + (c.at * f64::from(RATE)).round() as usize * 2).clamp(from, last);
-            if at == last && at > from {
-                break;
+        let place = |seconds: f64| first + (seconds * f64::from(RATE)).round() as usize * 2;
+        // What starts and what ends on the page, in the order of their times.
+        let mut turns = Vec::new();
+        for clip in page.clips.iter().filter(|c| c.voice.audio) {
+            for run in clip.runs.iter().filter(|run| place(run.at) < last) {
+                key += 1;
+                turns.push((place(run.at), key, Some((clip, run.from))));
+                // Another slide shows, and only what plays across slides goes on.
+                if run.then != Then::Ended && place(run.until) < last {
+                    turns.push((place(run.until), key, None));
+                } else if !clip.across {
+                    turns.push((last, key, None));
+                }
             }
-            if at > from {
-                player.render(&mut pcm[from..at], 2, RATE);
-                from = at;
-            }
-            key += 1;
-            player.play(key, u64::from(c.id.0), &c.data, c.voice, None);
+        }
+        turns.sort_by_key(|(at, key, _)| (*at, *key));
+        let mut from = first;
+        for (at, key, start) in turns {
+            // What plays already, up to here.
+            player.render(&mut pcm[from..at], 2, RATE);
+            from = at;
+            let Some((clip, into)) = start else {
+                player.stop(key);
+                continue;
+            };
+            let into = clip.voice.clip.range(clip.voice.duration).0 + into;
+            player.play(key, u64::from(clip.id.0), &clip.data, clip.voice, Some(into));
             if !player.wait_loaded(key, Duration::from_secs(120)) {
                 return Err(failed("audio decoder timed out"));
             }
             if let Some(e) = player.status(key).and_then(|status| status.error) {
                 return Err(failed(format!("slide {} audio: {e}", page.index + 1)));
             }
-            if !c.across {
-                stop.push(key)
-            }
         }
         player.render(&mut pcm[from..last], 2, RATE);
-        for key in stop {
-            player.stop(key)
-        }
     }
     let wav = kition_media_source::pcm::write_wav_f32(&pcm, 2, RATE);
     Ok(Some(Mix::Wav { wav: wav.into(), bitrate: None }))
@@ -243,25 +341,21 @@ impl<'a> Video<'a> {
         Ok(Self { source: c, id: c.shape.ok_or_else(|| failed("missing video shape"))?, decoder, current: None, next: None, last: f64::INFINITY })
     }
 
-    fn picture(&mut self, elapsed: f64) -> Result<Option<&image::RgbaImage>> {
+    /// The video's picture `elapsed` seconds into its page, and whether it is over everything: one
+    /// that plays in full screen does, from where it begins to where it ends. `None`: nothing of it shows.
+    fn picture(&mut self, elapsed: f64) -> Result<Option<(&image::RgbaImage, bool)>> {
         let c = self.source;
-        let elapsed = elapsed - c.at;
-        if elapsed < 0.0 && c.hide {
-            return Ok(None);
-        }
-        let elapsed = elapsed.max(0.0);
+        let place = c.place(elapsed);
         let (start, end) = c.voice.clip.range(c.voice.duration);
-        let finished = elapsed >= end - start && !c.voice.looping;
-        if finished && c.hide {
-            return Ok(None);
+        let time = match place {
+            Place::Within(into) => start + into,
+            Place::Ready | Place::Ended if c.hide => return Ok(None),
+            // The last picture stays, unless it goes back to its start or was there in full screen.
+            Place::Ended if !c.rewind && !c.full_screen => end,
+            Place::Ready | Place::Ended => start,
         }
-        let time = if finished && c.rewind {
-            start
-        } else if c.voice.looping {
-            start + elapsed % (end - start)
-        } else {
-            (start + elapsed).min(end - 1e-6)
-        };
+        .min(end - 1e-6);
+        let over = c.full_screen && matches!(place, Place::Within(_));
         if time < self.last {
             self.decoder.seek(time);
             self.current = None;
@@ -273,7 +367,7 @@ impl<'a> Video<'a> {
             self.current = image::RgbaImage::from_raw(f.width, f.height, f.rgba);
             self.next = self.decoder.next_frame().map_err(failed)?;
         }
-        self.current.as_ref().map(Some).ok_or_else(|| failed("video has no decodable picture"))
+        self.current.as_ref().map(|picture| Some((picture, over))).ok_or_else(|| failed("video has no decodable picture"))
     }
 }
 
@@ -284,33 +378,30 @@ struct Shown {
     states: HashMap<ShapeId, ShapeState>,
 }
 
-/// The transition a page comes in with, from the one before it.
+/// The transition a page comes in with, from the one before it (`None`: from black, where the film starts).
 struct Coming<'a> {
     kind: &'a str,
     option: &'a str,
-    old: Shown,
+    old: Option<Shown>,
     stills: Option<TransitionStills>,
 }
 
 impl Coming<'_> {
     /// The frame `t` (0..1) of the way through, `page` being drawn as `now`.
     fn frame(&mut self, doc: &SlideFile, page: &Page, now: &Image, t: f64, opts: &RenderOpts) -> Image {
-        let before = page.playback.states(&Moment::default());
-        let was = |id: ShapeId| self.old.states.get(&id).cloned().unwrap_or_default();
+        let before = page.still(&Moment::default());
+        let was = |id: ShapeId| self.old.as_ref().and_then(|old| old.states.get(&id)).cloned().unwrap_or_default();
         let will = |id: ShapeId| before.get(&id).cloned().unwrap_or_default();
-        if self.kind == "morph" {
-            return if t < 1.0 { render_morph(doc, (self.old.index, &was), (page.index, &will), t, opts) } else { now.clone() };
+        if self.kind == "morph"
+            && let Some(old) = &self.old
+        {
+            return if t < 1.0 { render_morph(doc, (old.index, &was), (page.index, &will), t, opts) } else { now.clone() };
         }
         let stills = self.stills.get_or_insert_with(|| {
-            let old = RenderOpts { state: Some(&was), ..opts.clone() };
-            let new = RenderOpts { state: Some(&will), ..opts.clone() };
-            TransitionStills::new(
-                doc,
-                (Some(self.old.index), Some(self.old.picture.clone()), &old),
-                (page.index, now.clone(), &new),
-                self.kind,
-                self.option,
-            )
+            let from = RenderOpts { state: Some(&was), ..opts.clone() };
+            let to = RenderOpts { state: Some(&will), ..opts.clone() };
+            let (index, picture) = self.old.as_ref().map(|old| (old.index, old.picture.clone())).unzip();
+            TransitionStills::new(doc, (index, picture, &from), (page.index, now.clone(), &to), self.kind, self.option)
         });
         if !transition_moves_parts(self.kind, self.option) {
             stills.new.pixels.clone_from(&now.pixels);
@@ -321,23 +412,22 @@ impl Coming<'_> {
 
 fn draw(doc: &SlideFile, page: &Page, seconds: f64, opts: &RenderOpts, videos: &mut [Video]) -> Result<Image> {
     let mut frames = Vec::new();
-    let mut skip = page.skip.clone();
+    let mut states = page.states(&page.moment(seconds));
     for video in videos {
         let id = video.id;
-        let full = video.source.full_screen;
-        if let Some(picture) = video.picture(seconds)? {
-            if full && let Some((w, h)) = opts.size {
-                let pixels = image::imageops::resize(picture, w, h, image::imageops::FilterType::Triangle).into_raw();
-                return Ok(Image { width: w, height: h, pixels });
-            }
-            frames.push((id, picture));
-        } else {
-            skip.push(id);
+        let Some((picture, over)) = video.picture(seconds)? else {
+            hide(&mut states, [id]);
+            continue;
+        };
+        if over && let Some((w, h)) = opts.size {
+            let pixels = image::imageops::resize(picture, w, h, image::imageops::FilterType::Triangle).into_raw();
+            return Ok(Image { width: w, height: h, pixels });
         }
+        frames.push((id, picture));
     }
     let gifs: Vec<_> = page.gifs.iter().map(|id| (*id, seconds)).collect();
-    let opts = RenderOpts { gif_times: &gifs, skip: &skip, video_frames: &frames, ..opts.clone() };
-    Ok(render_slide_played(doc, page.index, &page.playback, &page.moment(seconds), &opts))
+    let state = |id: ShapeId| states.get(&id).cloned().unwrap_or_default();
+    Ok(render_slide(doc, page.index, &RenderOpts { gif_times: &gifs, state: Some(&state), video_frames: &frames, ..opts.clone() }))
 }
 
 pub(super) fn encode(doc: &SlideFile, p: &Value, pages: Option<Vec<usize>>) -> Result<Vec<u8>> {
@@ -377,7 +467,8 @@ pub(super) fn encode(doc: &SlideFile, p: &Value, pages: Option<Vec<usize>>) -> R
         let mut videos = page.clips.iter().filter(|c| c.video).map(Video::open).collect::<Result<Vec<_>>>()?;
         let mut current = Image::default();
         let dynamic = !videos.is_empty() || !page.gifs.is_empty() || !page.playback.is_empty();
-        let mut coming = doc.slides[page.index].transition.as_ref().zip(previous.take()).map(|(t, old)| {
+        let old = previous.take();
+        let mut coming = doc.slides[page.index].transition.as_ref().filter(|_| page.transition > 0.0).map(|t| {
             let (kind, option) = picked_transition(&t.kind, &t.option, page.index as u64);
             Coming { kind, option, old, stills: None }
         });
@@ -394,7 +485,7 @@ pub(super) fn encode(doc: &SlideFile, p: &Value, pages: Option<Vec<usize>>) -> R
                 None => writer.push(&current.pixels).map_err(failed)?,
             }
         }
-        let states = page.playback.states(&Moment { done: &page.steps, playing: None });
+        let states = page.still(&Moment { done: &page.steps, playing: None });
         previous = Some(Shown { index: page.index, picture: current, states });
     }
     writer.finish().map_err(failed)?;

@@ -297,6 +297,18 @@ impl Playback {
         (0..self.steps.len()).filter(|&s| self.steps[s].trigger.is_none()).collect()
     }
 
+    /// How long the slide's own steps play one after another, in milliseconds.
+    pub fn length_ms(&self) -> f64 {
+        self.steps.iter().filter(|step| step.trigger.is_none()).map(|step| step.length_ms).sum()
+    }
+
+    /// How long a slide that goes on by itself after `after` ms stays once it has come in, in a show
+    /// and in a film of it alike, in milliseconds: its steps play one after another without a click,
+    /// and it does not leave before they are over.
+    pub fn stay_ms(&self, after: u32) -> f64 {
+        self.length_ms().max(f64::from(after))
+    }
+
     /// Every animated shape's state at `moment` (shapes not in the map are as the slide has them).
     pub fn states(&self, moment: &Moment) -> HashMap<ShapeId, ShapeState> {
         let mut out: HashMap<ShapeId, ShapeState> = HashMap::new();

@@ -3,8 +3,9 @@
 
 use kition_slide_model::resolve::{self, Ctx};
 use kition_slide_model::{MediaId, Shape, ShapeId, ShapeKind, Slide, SlideFile, find_shape, walk};
-use kition_slide_render::Playback;
+use kition_slide_render::{Moment, Playback, ShapeState};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 
 /// The most characters of a shape's text the animation pane shows.
 const TEXT_SHOWN: usize = 40;
@@ -58,6 +59,22 @@ pub fn resting(slide: &Slide) -> Vec<ShapeId> {
         }
     });
     out
+}
+
+/// The states the steps of `playback` have `slide`'s shapes in at `moment`, as a show draws them:
+/// the clips that show only while they play are hidden, for the show itself puts those on the slide.
+pub fn shown(slide: &Slide, playback: &Playback, moment: &Moment) -> HashMap<ShapeId, ShapeState> {
+    let mut states = playback.states(moment);
+    hide(&mut states, resting(slide));
+    states
+}
+
+/// Hides `shapes` of a slide. Their states do: [`RenderOpts::skip`](kition_slide_render::RenderOpts)
+/// would leave out the layout's and the master's shapes with the same ids too.
+pub fn hide(states: &mut HashMap<ShapeId, ShapeState>, shapes: impl IntoIterator<Item = ShapeId>) {
+    for id in shapes {
+        states.entry(id).or_default().visible = false;
+    }
 }
 
 /// The audio and video on slide `index` a show plays, with how (`media.options`' words, times in ms):
