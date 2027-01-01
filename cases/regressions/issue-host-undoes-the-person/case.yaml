@@ -1,0 +1,20 @@
+format: 1
+id: regressions/issue-host-undoes-the-person
+feature: slide.edit.clipboard
+intent: >-
+  A host's change (origin system) is in no undo history, so its edit.undo and edit.redo without a scope
+  are refused, in the page and through the tools: the person's steps and the agents' stay, and theirs to
+  undo and redo. A host that names a scope, for an Undo button of its own, takes that one's last step.
+layer: gate
+source:
+  kind: issue
+  from: A host's edit.undo took back the person's last step (2027-01-01)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: host_undo }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2027-01-01"

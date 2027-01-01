@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use kdm_model::kition_kit::kdm::OriginKind;
+use kdm_model::kition_kit::kdm::{OriginKind, UndoScope};
 use kition_slide_geom::Vec2;
 use kition_slide_model::text::{Hyperlink, TextBody, action_slide, slide_action};
 use kition_slide_model::{Animation, Comment, KeptPart, MediaId, MediaItem, Shape, ShapeId, ShapeKind, Slide, SlideId};
@@ -39,19 +39,33 @@ pub fn specs() -> Vec<CommandSpec> {
 }
 
 /// Undo or redo one step of a scope (engine contract 2 E14a, KitModel 1.1 M12a): `scope` names it
-/// (`person` or `agent`), else the one the command runs for. The step is that scope's last, which
-/// need not be on top: the other scope's later steps stay. On a document with a KDM state, the
-/// KDM state steps back (or forward) the transactions the step took in that scope and the document
-/// becomes its result, which keeps every collaborator's and the other scope's edit since
-/// ([`crate::kdm_bridge`]). Without one, only a step on top can be taken: its snapshot would lose
-/// the later steps. Answers the `label` of the step taken, `null` when nothing it changed is left
-/// to change (an agent deleted the slide it renamed): the presentation is as it was.
+/// (`person` or `agent`), else the one the command runs for; a host's has none and is refused. The
+/// step is that scope's last, which need not be on top: the other scope's later steps stay. On a
+/// document with a KDM state, the KDM state steps back (or forward) the transactions the step took
+/// in that scope and the document becomes its result, which keeps every collaborator's and the
+/// other scope's edit since ([`crate::kdm_bridge`]). Without one, only a step on top can be taken:
+/// its snapshot would lose the later steps. Answers the `label` of the step taken, `null` when
+/// nothing it changed is left to change (an agent deleted the slide it renamed): the presentation
+/// is as it was.
 fn restore(s: &mut Session, redo: bool, p: &Value) -> Result<Value> {
     let agent = match str_param(p, "scope") {
         Some("agent") => true,
         Some("person") => false,
         Some(other) => return Err(crate::EngineError::Other(format!("`scope` is person or agent, not {other}"))),
-        None => s.acts_as_agent(),
+        // A host's change is in nobody's history (KitModel M12a): it has no step to take back, and
+        // the person's is not its to take unasked.
+        None => match UndoScope::of(s.origin().kind) {
+            Some(scope) => scope == UndoScope::Agent,
+            None => {
+                let (command, what) = if redo { ("edit.redo", "redo") } else { ("edit.undo", "undo") };
+                return Err(bad(
+                    command,
+                    format!(
+                        "a host's change (`origin: \"system\"`) is in no undo history, so it has nothing of its own to {what}; name whose step with `scope`, person or agent"
+                    ),
+                ));
+            }
+        },
     };
     let origin = s.origin();
     // A gesture of the same scope ends where it is, as the step on top: that is the one an undo

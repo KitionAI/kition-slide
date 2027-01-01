@@ -25,6 +25,7 @@ pub mod table;
 pub mod text;
 pub mod transition;
 
+use kdm_model::kition_kit::kdm::UndoScope;
 use kition_slide_geom::Xfrm;
 use kition_slide_model::ShapeId;
 use serde::Serialize;
@@ -107,12 +108,22 @@ pub fn has_text_or_shapes(s: &Session) -> std::result::Result<(), String> {
 }
 /// Whether the one the command runs for (the person, or an agent, E14a) has a step to undo.
 pub fn can_undo(s: &Session) -> std::result::Result<(), String> {
-    let agent = s.acts_as_agent();
-    if s.active().is_some_and(|d| d.can_undo(agent)) { Ok(()) } else { Err("nothing to undo".into()) }
+    if s.active().is_some_and(|d| has_step(s, |agent| d.can_undo(agent))) { Ok(()) } else { Err("nothing to undo".into()) }
 }
 pub fn can_redo(s: &Session) -> std::result::Result<(), String> {
-    let agent = s.acts_as_agent();
-    if s.active().is_some_and(|d| d.history.redo.iter().any(|e| e.agent == agent)) { Ok(()) } else { Err("nothing to redo".into()) }
+    if s.active().is_some_and(|d| has_step(s, |agent| d.history.redo.iter().any(|e| e.agent == agent))) {
+        Ok(())
+    } else {
+        Err("nothing to redo".into())
+    }
+}
+/// Whether the caller's scope has a step, the agents' or the person's. A host has no scope of its own:
+/// one of either, which its `scope` names.
+fn has_step(s: &Session, of: impl Fn(bool) -> bool) -> bool {
+    match UndoScope::of(s.origin().kind) {
+        Some(scope) => of(scope == UndoScope::Agent),
+        None => of(true) || of(false),
+    }
 }
 
 macro_rules! cmd {
