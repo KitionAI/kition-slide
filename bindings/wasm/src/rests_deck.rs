@@ -1192,8 +1192,9 @@ fn animations(doc: &SlideDocument, state: &DocState, command: &str, params: &Val
     let (at, addressed, shapes, _) = named_shapes(doc, state, params, &["ids", "id"])?;
     let Some(slide) = deck.slides.get(at) else { return Ok(()) };
     let id = slide_id(slide);
-    let by_index = matches!(command, "animation.remove" | "animation.timing" | "animation.options" | "animation.sound" | "animation.move");
-    if let (true, Some(first)) = (by_index, index(params, "index")) {
+    // The commands that take them by their places (the others take no such parameter).
+    let places = crate::animation_places(params);
+    if !places.is_empty() {
         if command == "animation.move" {
             // cmd/animation.rs move_anim reads no animation's content: it takes the item at
             // `index` out of the slide's list and puts it back at `to` (clamped to the length
@@ -1202,7 +1203,7 @@ fn animations(doc: &SlideDocument, state: &DocState, command: &str, params: &Val
             // an edit of any animation's content, the moved one's too, does not change the result.
             holds.read(&id, &[]);
         } else {
-            holds.read_owned(&id, [format!("animations.{first}")]);
+            holds.read_owned(&id, places.iter().map(|at| format!("animations.{at}")));
         }
     } else {
         let targets: Vec<&Shape> = shapes.iter().filter_map(|shape| kition_slide_model::find_shape(&slide.shapes, *shape)).collect();

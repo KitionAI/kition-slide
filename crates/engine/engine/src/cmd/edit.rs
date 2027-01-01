@@ -6,7 +6,7 @@ use std::sync::Arc;
 use kdm_model::kition_kit::kdm::OriginKind;
 use kition_slide_geom::Vec2;
 use kition_slide_model::text::{Hyperlink, TextBody, action_slide, slide_action};
-use kition_slide_model::{Comment, KeptPart, MediaId, MediaItem, Shape, ShapeId, ShapeKind, Slide, SlideId};
+use kition_slide_model::{Animation, Comment, KeptPart, MediaId, MediaItem, Shape, ShapeId, ShapeKind, Slide, SlideId};
 use serde_json::{Value, json};
 
 use super::*;
@@ -148,10 +148,18 @@ fn copy_inner(s: &mut Session, p: &Value) -> Result<String> {
             })
         })
         .collect();
-    let mids = kdm_model::media_named(&shapes);
+    // Their animations go with them, those of a group's members too.
+    let slide = st.current_slide().filter(|_| st.selection.target == crate::Target::Slides);
+    let mut copied = HashMap::new();
+    kition_slide_model::walk(&shapes, &mut |shape, _| {
+        copied.insert(shape.id, shape.id);
+    });
+    let animations = slide.map(|slide| copied_animations(&slide.animations, &copied, |_| true)).unwrap_or_default();
+    let mids = kdm_model::media_named(&(&shapes, &animations));
     let media = st.doc.media.iter().filter(|m| mids.contains(&m.id)).cloned().collect();
     let plain = shapes.iter().filter_map(|x| x.text.as_ref().map(|t| t.text())).collect::<Vec<_>>().join("\n");
-    s.clipboard = crate::Clipboard { shapes, media, uid: st.uid, plain: plain.clone(), ..Default::default() };
+    let played_on = slide.map(|slide| slide.id);
+    s.clipboard = crate::Clipboard { shapes, animations, played_on, media, uid: st.uid, plain: plain.clone(), ..Default::default() };
     Ok(plain)
 }
 
@@ -222,6 +230,31 @@ pub(crate) fn copy_slide(doc: &mut kition_slide_model::SlideFile, slide: &Slide,
         }
     }
     copy
+}
+
+/// The animations of the copies `copies` names by what each is a copy of, from `animations`. What a
+/// click on a shape starts, a click on its copy starts; where the shape was not copied, a click on
+/// itself, if `there` says it is on the copies' slide, and else they play in the slide's order.
+pub(crate) fn copied_animations(animations: &[Animation], copies: &HashMap<ShapeId, ShapeId>, there: impl Fn(ShapeId) -> bool) -> Vec<Animation> {
+    let copied = |a: &Animation| {
+        let shape = *copies.get(&a.shape)?;
+        let trigger = a.trigger.and_then(|trigger| copies.get(&trigger).copied().or_else(|| there(trigger).then_some(trigger)));
+        Some(Animation { shape, trigger, ..a.clone() })
+    };
+    animations.iter().filter_map(copied).collect()
+}
+
+/// Gives the copies in `copies`, made on the slide being edited of shapes of the same slide, the
+/// animations of those.
+pub(crate) fn animate_copies(doc: &mut kition_slide_model::SlideFile, sel: &crate::Selection, copies: &HashMap<ShapeId, ShapeId>) {
+    if sel.target == crate::Target::Slides
+        && let Some(slide) = doc.slides.get_mut(sel.slide)
+    {
+        let animations = copied_animations(&slide.animations, copies, |_| true);
+        if !animations.is_empty() {
+            Arc::make_mut(slide).animations.extend(animations);
+        }
+    }
 }
 
 /// Give pasted shapes fresh ids (groups included) and map connector ends: the new id of each old
@@ -501,8 +534,9 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
         let mut links = Links::new(&s.doc()?.doc, own);
         let answer = s.edit(|doc, sel| {
             let media = bring_media(doc, &clip.media);
-            let mut shapes = brought(doc, &Slide { shapes: clip.shapes.clone(), ..Default::default() }, &media, &[])?.shapes;
-            reid(doc, &mut shapes);
+            let copied = Slide { shapes: clip.shapes.clone(), animations: clip.animations.clone(), ..Default::default() };
+            let Slide { mut shapes, animations, .. } = brought(doc, &copied, &media, &[])?;
+            let copies = reid(doc, &mut shapes);
             links.shapes(&mut shapes, 0);
             for sh in &mut shapes {
                 if let Some(x) = sh.xfrm.as_mut() {
@@ -517,6 +551,15 @@ fn paste(s: &mut Session, p: &Value) -> Result<Value> {
             let ids: Vec<ShapeId> = shapes.iter().map(|x| x.id).collect();
             let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad("edit.paste", "no slide"))?;
             list.extend(shapes);
+            if sel.target == crate::Target::Slides
+                && let Some(slide) = doc.slides.get_mut(sel.slide)
+            {
+                let same = own && clip.played_on == Some(slide.id);
+                let animations = copied_animations(&animations, &copies, |trigger| same && slide.shape(trigger).is_some());
+                if !animations.is_empty() {
+                    Arc::make_mut(slide).animations.extend(animations);
+                }
+            }
             sel.shapes = ids.clone();
             sel.text = None;
             Ok(json!({"ids": ids}))
@@ -561,7 +604,7 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
         let list = super::current_shapes(doc, sel).cloned().unwrap_or_default();
         let mut copies: Vec<Shape> = list.iter().filter(|x| ids.contains(&x.id)).cloned().collect();
         let boxes: Vec<_> = copies.iter().map(|c| xfrm_of(doc, sel, c)).collect();
-        reid(doc, &mut copies);
+        let map = reid(doc, &mut copies);
         for (c, b) in copies.iter_mut().zip(boxes) {
             let mut x = b;
             x.x += off.x;
@@ -577,6 +620,7 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
         let new_ids: Vec<ShapeId> = copies.iter().map(|c| c.id).collect();
         let shapes = crate::shapes_mut(doc, sel).ok_or_else(|| bad("edit.duplicate", "no slide"))?;
         shapes.extend(copies);
+        animate_copies(doc, sel, &map);
         sel.shapes = new_ids.clone();
         Ok(json!({"ids": new_ids}))
     })?;

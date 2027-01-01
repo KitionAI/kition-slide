@@ -360,21 +360,21 @@ pub fn describe(id: &str) -> &'static str {
         "transition.applyAll" => "Applies the transition and timing of slide `id` (else the current slide) to every slide.",
         "transition.list" => "Lists the transitions `transition.set` takes, with category, default duration and effect options.",
         "animation.set" => {
-            "Replaces the animations of shapes in `ids` or the selection with one effect (see `animation.list`); a `customPath` motion path goes through `points` ([[dx, dy]] in points from the shape's place), straight or `smooth`, open or `closed`."
+            "Replaces the animations of shapes in `ids` or the selection with one effect (see `animation.list`), or only the animation `index` or the ones `indices` list (not both), each keeping its place and trigger, and its start and delay unless given; a `customPath` motion path goes through `points` ([[dx, dy]] in points from the shape's place), straight or `smooth`, open or `closed`."
         }
         "animation.add" => {
             "Adds an animation effect to shapes in `ids` or the selection, after their existing ones, with start, duration and delay; a `customPath` motion path goes through `points` ([[dx, dy]] in points from the shape's place)."
         }
-        "animation.remove" => "Removes animation `index` on the slide, or all animations of shapes in `ids`.",
+        "animation.remove" => "Removes animation `index` or the ones `indices` list (not both) on the slide, or all animations of shapes in `ids`.",
         "animation.move" => "Moves animation `index` to position `to` in the slide's animation order.",
         "animation.timing" => {
-            "Sets start (on click, with or after previous), duration and delay of animation `index` or the selected shapes' animations. Appear and Disappear happen at once and take no duration, as a .pptx stores none for them: a duration given to them stays 0."
+            "Sets start (on click, with or after previous), duration and delay of animation `index`, of the ones `indices` list (not both) or of the selected shapes' animations. Appear and Disappear happen at once and take no duration, as a .pptx stores none for them: a duration given to them stays 0."
         }
         "animation.options" => {
-            "Sets an animation's effect option (a word from its effect's options), text build (as one, by paragraph, word or letter), a Wheel's spokes, the colour or amount an emphasis changes to, what happens after it (dim, hide) and how it starts, ends and turns back; a value the effect does not take is refused."
+            "Sets, for animation `index`, the ones `indices` list (not both) or the selected shapes' animations, the effect option (a word from its effect's options), text build (as one, by paragraph, word or letter), a Wheel's spokes, the colour or amount an emphasis changes to, what happens after it (dim, hide) and how it starts, ends and turns back; a value the effect does not take is refused."
         }
         "animation.sound" => {
-            "Sets the sound that plays with animation `index` or the animations of the shapes in `ids` or the selection: one of the kit's own by its name (chime, applause, click, …), a sound file, or null for none."
+            "Sets the sound that plays with animation `index`, the ones `indices` list (not both) or the animations of the shapes in `ids` or the selection: one of the kit's own by its name (chime, applause, click, …), a sound file, or null for none."
         }
         "animation.clear" => "Removes every animation from slide `id` (else the current one).",
         "animation.painter" => "Picks up the animations of a shape for `animation.painterApply`.",
@@ -803,6 +803,12 @@ fn key_type(id: &str, key: &str) -> Option<Value> {
             r#"{"oneOf":[{"type":"string","enum":["applause","arrow","breeze","camera","cashRegister","chime","click","drumRoll","explosion","hammer","laser","push","suction","typewriter","voltage","whoosh"]},{"type":"null"}],"description":"one of the kit's own sounds; null for none"}"#
         }
         ("animation.sound" | "transition.sound", "data") => r#"{"type":"string","description":"the sound as base64, instead of path"}"#,
+        ("animation.set" | "animation.remove" | "animation.timing" | "animation.options" | "animation.sound", "index") => {
+            r#"{"type":"integer","minimum":0,"description":"the one animation's place in animation.get, from 0"}"#
+        }
+        ("animation.set" | "animation.remove" | "animation.timing" | "animation.options" | "animation.sound", "indices") => {
+            r#"{"type":"array","items":{"type":"integer","minimum":0},"description":"these animations' places in animation.get, from 0, each once; instead of index"}"#
+        }
         ("animation.move", "to") => r#"{"type":"integer","description":"the animation position (from 0)"}"#,
         ("animation.timing", "trigger") => {
             r#"{"oneOf":[{"type":"integer"},{"type":"string"},{"type":"null"}],"description":"start on a click on this shape; null for the slide's click order"}"#

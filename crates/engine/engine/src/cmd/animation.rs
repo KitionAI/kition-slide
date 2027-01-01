@@ -15,7 +15,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Animation Styles",
             ["Animations", "Animation"],
             None,
-            "{effect: fade|fly|zoom|wipe|appear|spin|pulse|fadeOut|lines|… (animation.list), category?: entrance|emphasis|exit|path|media, option? (a word from the effect's options in animation.list), spokes?: 1|2|3|4|8 (wheel, wheelOut), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, points?: [[dx, dy]] (customPath: where the path goes, in points from the shape's place), smooth?: bool (customPath: a curve through the points), closed?: bool (customPath: back to the start), ids?, onSlide?: int (the slide the ids are on, from 1)} — replaces the shapes' animations",
+            "{effect: fade|fly|zoom|wipe|appear|spin|pulse|fadeOut|lines|… (animation.list), category?: entrance|emphasis|exit|path|media, option? (a word from the effect's options in animation.list), spokes?: 1|2|3|4|8 (wheel, wheelOut), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, points?: [[dx, dy]] (customPath: where the path goes, in points from the shape's place), smooth?: bool (customPath: a curve through the points), closed?: bool (customPath: back to the start), ids?, index?: int (this one animation), indices?: [int] (these animations), onSlide?: int (the slide the ids are on, from 1)} — replaces the shapes' animations, or only the ones `index` or `indices` name (places in animation.get, from 0), each keeping its place and trigger, and its start and delay unless given",
             has_selection,
             set
         ),
@@ -28,14 +28,22 @@ pub fn specs() -> Vec<CommandSpec> {
             has_selection,
             add
         ),
-        cmd!("animation.remove", "Remove Animation", ["Animation Pane"], None, "{index} | {ids?} (all of the shapes' animations)", has_slide, remove),
+        cmd!(
+            "animation.remove",
+            "Remove Animation",
+            ["Animation Pane"],
+            None,
+            "{index} | {indices: [int]} | {ids?} (all of the shapes' animations)",
+            has_slide,
+            remove
+        ),
         cmd!("animation.move", "Reorder Animation", ["Animations", "Timing"], None, "{index, to}", has_slide, move_anim),
         cmd!(
             "animation.timing",
             "Timing",
             ["Animations", "Timing"],
             None,
-            "{index? (else selected shapes), start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, repeat?: n | untilNextClick, rewind?: bool, trigger?: shape id | null}",
+            "{index? (else selected shapes), indices?: [int], start?: onClick|withPrevious|afterPrevious, duration?: ms, delay?: ms, repeat?: n | untilNextClick, rewind?: bool, trigger?: shape id | null}",
             has_slide,
             timing
         ),
@@ -44,7 +52,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Effect Options",
             ["Animations", "Animation"],
             None,
-            "{option? (a word from the effect's options in animation.list), textBuild?: asOne|byParagraph|byWord|byLetter, spokes?: 1|2|3|4|8 (wheel, wheelOut), color? (the effects that change a colour), amount?: number (spin: degrees, growShrink: a scale, transparency: 0..1), after?: dim|hide|hideOnNextClick | null (nothing), afterColor? (dim), smoothStart?: 0..1, smoothEnd?: 0..1, bounceEnd?: 0..1, autoReverse?: bool, index?}",
+            "{option? (a word from the effect's options in animation.list), textBuild?: asOne|byParagraph|byWord|byLetter, spokes?: 1|2|3|4|8 (wheel, wheelOut), color? (the effects that change a colour), amount?: number (spin: degrees, growShrink: a scale, transparency: 0..1), after?: dim|hide|hideOnNextClick | null (nothing), afterColor? (dim), smoothStart?: 0..1, smoothEnd?: 0..1, bounceEnd?: 0..1, autoReverse?: bool, index?, indices?: [int]}",
             has_slide,
             options
         ),
@@ -63,7 +71,7 @@ pub fn specs() -> Vec<CommandSpec> {
             "Sound",
             ["Animation Pane"],
             None,
-            "{sound?: chime|applause|click|drumRoll|whoosh|… (one of the kit's own) | null, path?, data?: base64 (a sound file), name?, index?, ids?}",
+            "{sound?: chime|applause|click|drumRoll|whoosh|… (one of the kit's own) | null, path?, data?: base64 (a sound file), name?, index?, indices?: [int], ids?}",
             has_slide,
             sound
         ),
@@ -81,6 +89,60 @@ fn word<T: serde::de::DeserializeOwned>(cmd: &str, key: &str, value: &Value, wor
         .filter(|w| words.contains(w))
         .and_then(|w| serde_json::from_value(json!(w)).ok())
         .ok_or_else(|| bad(cmd, format!("`{key}` is {value}: one of {}", words.join(", "))))
+}
+
+/// The animations of the slide a command is for.
+enum Which {
+    /// These, by their place in the slide's list.
+    Places(Vec<usize>),
+    /// All of these shapes' (`ids`, else the selection).
+    Shapes(Vec<ShapeId>),
+}
+
+impl Which {
+    fn has(&self, place: usize, a: &Animation) -> bool {
+        match self {
+            Which::Places(places) => places.contains(&place),
+            Which::Shapes(shapes) => shapes.contains(&a.shape),
+        }
+    }
+}
+
+/// What `index` (one place), `indices` (several) or `ids` name, for command `cmd`: each place
+/// one the slide's list has.
+fn named_animations(s: &Session, p: &Value, cmd: &str) -> Result<Which> {
+    let index = index_param(p, "index", cmd)?;
+    let Some(given) = p.get("indices").filter(|v| !v.is_null()) else {
+        return Ok(match index {
+            Some(index) => Which::Places(vec![index]),
+            None => Which::Shapes(targets(s, p)?),
+        });
+    };
+    if index.is_some() {
+        return Err(bad(cmd, "`index` and `indices` are both given: give `index` for one animation or `indices` for several"));
+    }
+    const WHAT: &str = "the places of the animations in the slide's list, from 0, such as [0, 2] (animation.get lists them)";
+    let count = s.doc()?.current_slide().map_or(0, |slide| slide.animations.len());
+    let mut places = vec![];
+    for v in given.as_array().ok_or_else(|| bad(cmd, format!("`indices` is {given}: {WHAT}")))? {
+        let place = v.as_u64().and_then(|n| usize::try_from(n).ok()).ok_or_else(|| bad(cmd, format!("`indices` has {v}: {WHAT}")))?;
+        if place >= count {
+            return Err(bad(cmd, format!("`indices` has {place}, and the slide has {count} animations: give {WHAT}")));
+        }
+        if places.contains(&place) {
+            return Err(bad(cmd, format!("`indices` has {place} twice: give each animation once")));
+        }
+        places.push(place);
+    }
+    if places.is_empty() {
+        return Err(bad(cmd, format!("`indices` is empty: give {WHAT}, or leave it out for all of the selected shapes' animations")));
+    }
+    Ok(Which::Places(places))
+}
+
+/// Whether the call names the animations it is for by their places, and so needs no selected shape.
+pub(crate) fn names_animations(id: &str, p: &Value) -> bool {
+    id == "animation.set" && ["index", "indices"].iter().any(|key| p.get(*key).is_some_and(|v| !v.is_null()))
 }
 
 const CLASSES: [&str; 5] = ["entrance", "emphasis", "exit", "path", "media"];
@@ -220,31 +282,45 @@ fn slide_points(s: &Session) -> Result<(f64, f64)> {
 }
 
 fn set(s: &mut Session, p: &Value) -> Result<Value> {
-    let ids = targets(s, p)?;
+    const CMD: &str = "animation.set";
+    let which = named_animations(s, p, CMD)?;
     let a = build(p, slide_points(s)?)?;
+    let given = |key: &str| p.get(key).is_some_and(|v| !v.is_null());
+    let (start, delay) = (given("start"), given("delay"));
     s.edit(|doc, sel| {
-        let sl = doc.slides.get_mut(sel.slide).ok_or_else(|| bad("animation.set", "no slide"))?;
+        let sl = doc.slides.get_mut(sel.slide).ok_or_else(|| bad(CMD, "no slide"))?;
         let sl = Arc::make_mut(sl);
-        // Replace each shape's animations, keeping their place in the sequence.
+        // The new effect plays where the old one did, started as it was unless the call says how.
+        let place = |x: &Animation| Animation {
+            shape: x.shape,
+            start: if start { a.start } else { x.start },
+            delay_ms: if delay { a.delay_ms } else { x.delay_ms },
+            trigger: x.trigger,
+            ..a.clone()
+        };
         let mut out = vec![];
         let mut placed = vec![];
-        for x in sl.animations.drain(..) {
-            if ids.contains(&x.shape) {
-                if !placed.contains(&x.shape) {
+        for (k, x) in sl.animations.drain(..).enumerate() {
+            match &which {
+                _ if !which.has(k, &x) => out.push(x),
+                Which::Places(_) => {
                     placed.push(x.shape);
-                    out.push(Animation { shape: x.shape, start: x.start, ..a.clone() });
+                    out.push(place(&x));
                 }
-            } else {
-                out.push(x);
+                // One in place of all of a shape's, where its first was.
+                Which::Shapes(_) if placed.contains(&x.shape) => {}
+                Which::Shapes(_) => {
+                    placed.push(x.shape);
+                    out.push(place(&x));
+                }
             }
         }
-        for id in &ids {
-            if !placed.contains(id) {
-                out.push(Animation { shape: *id, ..a.clone() });
+        match &which {
+            Which::Places(_) if placed.is_empty() => return Err(bad(CMD, "no such animation (animation.get lists them, from 0)")),
+            Which::Places(_) => {}
+            Which::Shapes(ids) => {
+                out.extend(ids.iter().filter(|id| !placed.contains(id)).map(|id| Animation { shape: *id, ..a.clone() }));
             }
-        }
-        if a.effect == "none" {
-            out.retain(|x| !ids.contains(&x.shape));
         }
         sl.animations = out;
         Ok(json!({"count": sl.animations.len()}))
@@ -268,16 +344,15 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 fn remove(s: &mut Session, p: &Value) -> Result<Value> {
-    let index = index_param(p, "index", "animation.remove")?;
-    let ids = if index.is_none() { targets(s, p)? } else { vec![] };
+    const CMD: &str = "animation.remove";
+    let which = named_animations(s, p, CMD)?;
     s.edit(|doc, sel| {
-        let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad("animation.remove", "no slide"))?);
-        match index {
-            Some(i) if i < sl.animations.len() => {
-                sl.animations.remove(i);
-            }
-            Some(_) => return Err(bad("animation.remove", "no such animation")),
-            None => sl.animations.retain(|a| !ids.contains(&a.shape)),
+        let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad(CMD, "no slide"))?);
+        let before = sl.animations.len();
+        let mut place = 0..;
+        sl.animations.retain(|a| !place.next().is_some_and(|k| which.has(k, a)));
+        if matches!(which, Which::Places(_)) && sl.animations.len() == before {
+            return Err(bad(CMD, "no such animation"));
         }
         Ok(())
     })?;
@@ -300,22 +375,29 @@ fn move_anim(s: &mut Session, p: &Value) -> Result<Value> {
     ok()
 }
 
-fn each_target(s: &mut Session, p: &Value, f: impl Fn(&mut Animation) -> Result<()>) -> Result<Value> {
-    let index = index_param(p, "index", "animation.timing")?;
-    let ids = if index.is_none() { targets(s, p)? } else { vec![] };
+/// Changes each of the animations the call names by `f`; `after` is given the slide and their places.
+fn each_target(
+    s: &mut Session,
+    p: &Value,
+    cmd: &str,
+    f: impl Fn(&mut Animation) -> Result<()>,
+    after: impl Fn(&mut kition_slide_model::Slide, &[usize]),
+) -> Result<Value> {
+    let which = named_animations(s, p, cmd)?;
     s.edit(|doc, sel| {
         let sl = Arc::make_mut(doc.slides.get_mut(sel.slide).ok_or_else(|| bad("animation", "no slide"))?);
-        let mut n = 0;
+        let mut changed = vec![];
         for (k, a) in sl.animations.iter_mut().enumerate() {
-            if index == Some(k) || (index.is_none() && ids.contains(&a.shape)) {
+            if which.has(k, a) {
                 f(a)?;
-                n += 1;
+                changed.push(k);
             }
         }
-        if n == 0 {
+        if changed.is_empty() {
             return Err(bad("animation", "no animation to change (select an animated object or give `index`)"));
         }
-        Ok(json!({"changed": n}))
+        after(sl, &changed);
+        Ok(json!({"changed": changed.len()}))
     })
 }
 
@@ -335,7 +417,7 @@ fn timing(s: &mut Session, p: &Value) -> Result<Value> {
     };
     let rewind = bool_param(p, "rewind");
     let trigger = if p.get("trigger").is_some() { Some(id_param(p, "trigger", "animation.timing")?) } else { None };
-    each_target(s, p, |a| {
+    let change = |a: &mut Animation| {
         if let Some(x) = start {
             a.start = x;
         }
@@ -355,6 +437,12 @@ fn timing(s: &mut Session, p: &Value) -> Result<Value> {
             a.trigger = t;
         }
         Ok(())
+    };
+    each_target(s, p, "animation.timing", change, |slide, places| {
+        // Set here, it is what it says: no longer the file's, which can say it in parts.
+        if repeat.is_some() {
+            kition_slide_pptx::stored::repeat_as_said(slide, places);
+        }
     })
 }
 
@@ -388,10 +476,15 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
     if !KEYS.iter().any(|key| p.get(*key).is_some_and(|v| !v.is_null() || *key == "after")) {
         return Err(bad(CMD, format!("give one of `{}`", KEYS.join("`, `"))));
     }
-    each_target(s, p, |a| {
+    let change = |a: &mut Animation| {
         if let Some(o) = &option {
             checked_option(CMD, &a.effect, a.class, o)?;
             a.option = o.clone();
+            // Which way it spins is the sign of how far, too.
+            if a.effect == "spin" {
+                let by = a.amount.unwrap_or(360.0).abs();
+                a.amount = Some(if o == "counterClockwise" { -by } else { by });
+            }
             if a.class == AnimClass::Path && a.effect != "customPath" {
                 a.path = Some(kition_slide_model::anim::default_path(&a.effect, o));
             }
@@ -428,23 +521,23 @@ fn options(s: &mut Session, p: &Value) -> Result<Value> {
         a.bounce_end = bounce_end.unwrap_or(a.bounce_end);
         a.auto_reverse = auto_reverse.unwrap_or(a.auto_reverse);
         Ok(())
-    })
+    };
+    each_target(s, p, CMD, change, |_, _| ())
 }
 
 fn sound(s: &mut Session, p: &Value) -> Result<Value> {
     const CMD: &str = "animation.sound";
     let sound = super::insert::sound_param(s, p, CMD)?;
-    let (index, ids) = (index_param(p, "index", CMD)?, if p.get("index").is_none_or(Value::is_null) { targets(s, p)? } else { vec![] });
-    let named = |k: usize, a: &Animation| index == Some(k) || (index.is_none() && ids.contains(&a.shape));
+    let which = named_animations(s, p, CMD)?;
     s.edit(|doc, sel| {
         // The animations are looked for before the sound is stored: with none, nothing is added.
-        let changed = doc.slides.get(sel.slide).map_or(0, |sl| sl.animations.iter().enumerate().filter(|(k, a)| named(*k, a)).count());
+        let changed = doc.slides.get(sel.slide).map_or(0, |sl| sl.animations.iter().enumerate().filter(|(k, a)| which.has(*k, a)).count());
         if changed == 0 {
             return Err(bad(CMD, "no animation to change (select an animated object or give `index`)"));
         }
         let sound = sound.map(|(name, kind, bytes)| doc.add_media(&name, kind, bytes));
         if let Some(sl) = doc.slides.get_mut(sel.slide) {
-            for (_, a) in Arc::make_mut(sl).animations.iter_mut().enumerate().filter(|(k, a)| named(*k, a)) {
+            for (_, a) in Arc::make_mut(sl).animations.iter_mut().enumerate().filter(|(k, a)| which.has(*k, a)) {
                 a.sound = sound;
             }
         }

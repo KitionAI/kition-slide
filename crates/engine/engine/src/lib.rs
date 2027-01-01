@@ -505,6 +505,9 @@ pub struct MediaStatus {
 #[derive(Clone, Debug, Default)]
 pub struct Clipboard {
     pub shapes: Vec<Shape>,
+    /// The animations of the copied shapes and of what is in them, and the slide they played on.
+    pub animations: Vec<kition_slide_model::Animation>,
+    pub played_on: Option<SlideId>,
     pub slides: Vec<Slide>,
     /// Media the copied shapes/slides, and the parts below, reference.
     pub media: Vec<kition_slide_model::MediaItem>,
@@ -806,7 +809,7 @@ impl Session {
     fn run_spec(&mut self, spec: &'static CommandSpec, id: &str, params: &Value) -> Result<Value> {
         if let Err(e) = (spec.enabled)(self) {
             let named = (e == cmd::NOTHING_SELECTED || e == cmd::SELECT_TWO || e == cmd::SELECT_TEXT_OR_SHAPE)
-                && (params.get("ids").is_some() || params.get("id").is_some());
+                && (params.get("ids").is_some() || params.get("id").is_some() || cmd::animation::names_animations(id, params));
             if !named {
                 return Err(EngineError::Disabled(id.into(), with_remedy(e)));
             }

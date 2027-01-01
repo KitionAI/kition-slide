@@ -915,10 +915,18 @@ impl SlideDocument {
     }
 
     /// Slide `index`'s transition, animations and what can trigger them, for the editor's tabs and
-    /// animation pane ([`kition_slide_engine::motion::of`]).
-    pub fn slide_motion(&self, index: usize) -> Result<Value, String> {
+    /// animation pane ([`kition_slide_engine::motion::of`]). Each animation also has its `id`, which
+    /// stays the same while its place in the list changes.
+    pub fn slide_motion(&mut self, index: usize) -> Result<Value, String> {
         let pres = self.pres().ok_or("no slides are open")?;
-        kition_slide_engine::motion::of(pres, index).ok_or_else(|| format!("there is no slide {}", index + 1))
+        let mut motion = kition_slide_engine::motion::of(pres, index).ok_or_else(|| format!("there is no slide {}", index + 1))?;
+        let ids = self.session.animation_ids(index).map_err(engine_error)?;
+        if let Some(animations) = motion["animations"].as_array_mut() {
+            for (animation, id) in animations.iter_mut().zip(ids) {
+                animation["id"] = json!(id);
+            }
+        }
+        Ok(motion)
     }
 
     /// The ids of the slides on which something moves: a transition into them, or animations.
@@ -2545,9 +2553,9 @@ impl KitDocument for SlideDocument {
                 found.premises.push(kition_kit::Premise::on(format!("slide:{}", slide.id.0)).fields(Vec::<String>::new()));
             }
         }
-        // Animations belong to the slide, not the shape whose id selects them. Without an
-        // index, hold the list too: a colleague may have added another animation to that shape.
-        if index("index").is_none()
+        // Animations belong to the slide, not the shape whose id selects them. Without their
+        // places, hold the list too: a colleague may have added another animation to that shape.
+        if animation_places(params).is_empty()
             && matches!(
                 command,
                 "animation.set"
@@ -2661,14 +2669,16 @@ impl KitDocument for SlideDocument {
                     }
                 }
             }
-            "animation.timing" | "animation.options" | "animation.sound" | "animation.remove" | "animation.move" => {
-                if let Some(at) = index("index") {
+            "animation.set" | "animation.timing" | "animation.options" | "animation.sound" | "animation.remove" | "animation.move" => {
+                for (nth, at) in animation_places(params).into_iter().enumerate() {
                     let slide = deck.slides.get(on).ok_or_else(|| params_failure(format!("{command}: no slide")))?;
                     if slide.animations.get(at).is_none() {
                         return Err(params_failure(format!("{command}: no such animation")));
                     }
                     let id = format!("slide:{}", slide.id.0);
-                    found.objects.push(json!(id));
+                    if nth == 0 {
+                        found.objects.push(json!(id));
+                    }
                     // A move reads no animation's content: only the two windows below (rests_deck).
                     let fields = if command == "animation.move" { Vec::new() } else { vec![format!("animations.{at}")] };
                     found.premises.push(kition_kit::Premise::on(id.as_str()).fields(fields));
@@ -3251,7 +3261,7 @@ pub mod web {
 
         /// One slide's transition and animations, as JSON (`SlideDocument::slide_motion`).
         #[wasm_bindgen(js_name = slideMotion)]
-        pub fn slide_motion(&self, index: u32) -> Result<String, JsError> {
+        pub fn slide_motion(&mut self, index: u32) -> Result<String, JsError> {
             self.0.slide_motion(index as usize).map(|v| v.to_string()).map_err(error)
         }
 
@@ -3569,6 +3579,15 @@ pub mod web {
         pub fn doc_id(&self) -> Option<String> {
             self.0.doc_id()
         }
+    }
+}
+
+/// The places in the slide's list of animations a command names: its `index`, or its `indices`.
+fn animation_places(params: &Value) -> Vec<usize> {
+    let place = |value: &Value| value.as_u64().and_then(|n| usize::try_from(n).ok());
+    match params.get("index").filter(|value| !value.is_null()) {
+        Some(one) => place(one).into_iter().collect(),
+        None => params.get("indices").and_then(Value::as_array).into_iter().flatten().filter_map(place).collect(),
     }
 }
 

@@ -334,8 +334,8 @@ pub fn mark_objects(command: &mut kition_kit::KitCommand) {
         command.part_params = &[crate::ON_SLIDE];
         command.places = match command.id.as_str() {
             "section.move" => &["to", "onSlide"],
-            "animation.remove" => &["index", "onSlide"],
-            "animation.sound" => &["index", "data", "path", "onSlide"],
+            "animation.set" | "animation.remove" | "animation.timing" | "animation.options" => &["index", "indices", "onSlide"],
+            "animation.sound" => &["index", "indices", "data", "path", "onSlide"],
             "transition.sound" => &["data", "path", "onSlide"],
             "arrange.reorder" => &["index", "onSlide"],
             "image.insert" | "audio.insert" | "video.insert" => &["data", "path", "onSlide"],
@@ -389,8 +389,8 @@ pub fn moves_the_editor(id: &str) -> bool {
 /// slide goes (`at`), counted from 1; a slide itself is named by its id. With `basis`, the premise
 /// of a place is the gap it names ([`crate::SlideDocument`]'s `under`). A slide named by
 /// `at.part` (`{slide: n}`) is the part premise's, and a shape's number on its slide (`id: 13`)
-/// is its id there, not a place. Animation commands' `index` names an item in the slide's animation
-/// list; its `under` premise holds that item (for a reorder, the window of that item and the gap
+/// is its id there, not a place. Animation commands' `index` and `indices` name items in the slide's
+/// animation list; their `under` premise holds those items (for a reorder, the window of that item and the gap
 /// it goes into, not any animation's content).
 pub fn places(id: &str) -> &'static [&'static str] {
     match id {
@@ -400,8 +400,8 @@ pub fn places(id: &str) -> &'static [&'static str] {
         "section.move" => &["to"],
         "view.slideMaster" => &["master"],
         "drawing.erase" => &["path", "y"],
-        "animation.timing" | "animation.options" | "animation.remove" => &["index"],
-        "animation.sound" => &["index", "data", "path"],
+        "animation.set" | "animation.timing" | "animation.options" | "animation.remove" => &["index", "indices"],
+        "animation.sound" => &["index", "indices", "data", "path"],
         "transition.sound" => &["data", "path"],
         "animation.move" => &["index", "to"],
         "arrange.reorder" => &["index"],

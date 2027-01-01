@@ -130,7 +130,7 @@ features:
     paths: [bindings/wasm/src/acts.rs, bindings/wasm/src/lib.rs, bindings/headless/tests/outside.rs, bindings/headless/tests/real_decks.rs, crates/formats/pptx/src/write/mod.rs, agent/guide.md]
     requirements: [AX13]
     gap: "Raw slide, shape, paragraph and table creations and list edits have direct contracts. Saved table member identities let shifted raw gaps refuse relocated while later edits apply. Raw text offsets and section moves refuse relocated after a shift and apply later edits. Command table and animation holds remain conservative after the index. The unchanged index_paths test remains the acceptance gate."
-    cases: [slide.agent.places/index-premise, slide.agent.places/mixed-editing, regressions/issue-unused-slide-index, regressions/issue-comment-anchor-place, regressions/issue-animation-index-premise, regressions/issue-index-writes-hold-their-gap, regressions/issue-section-holds-its-gap, regressions/issue-poster-declares-video, regressions/issue-writes-hold-slide-rests, regressions/issue-unrelated-outside-changes-allowed, regressions/issue-placeholder-writes-ignore-text-boxes]
+    cases: [slide.agent.places/index-premise, slide.agent.places/mixed-editing, regressions/issue-unused-slide-index, regressions/issue-comment-anchor-place, regressions/issue-animation-index-premise, regressions/issue-index-writes-hold-their-gap, regressions/issue-section-holds-its-gap, regressions/issue-poster-declares-video, regressions/issue-writes-hold-slide-rests, regressions/issue-unrelated-outside-changes-allowed, regressions/issue-placeholder-writes-ignore-text-boxes, regressions/issue-animations-by-places]
     since: "2026-11-17"
   - id: slide.agent.env
     title: Generated editing tasks name slides and shapes by their labels
@@ -479,7 +479,7 @@ features:
     paths: [crates/engine/engine/src/cmd/animation.rs, crates/engine/engine/src/sounds.rs, crates/engine/engine/src/sample.rs, web/src/ribbon/AnimationsTab.tsx, crates/engine/engine/src/tools.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for adding an entrance animation; the feature's other commands are covered by engine tests only.
-    cases: [slide.animations.set/save-reopen, slide.animations.set/sound-and-after, regressions/issue-7, regressions/issue-appear-timing, regressions/issue-rewind-saved, regressions/issue-animations-of-which-slide, regressions/issue-motion-details-lost]
+    cases: [slide.animations.set/save-reopen, slide.animations.set/sound-and-after, regressions/issue-7, regressions/issue-appear-timing, regressions/issue-rewind-saved, regressions/issue-animations-of-which-slide, regressions/issue-animation-edit-loses-others, regressions/issue-motion-details-lost]
     since: "2026-11-17"
   - id: slide.tables.edit
     title: "Table rows, columns, cells, merging, borders, shading and styles"
@@ -741,7 +741,7 @@ features:
     paths: [web/src/ribbon/TransitionsTab.tsx, web/src/ribbon/AnimationsTab.tsx, web/src/ribbon/motionMenus.tsx, web/src/AnimationPane.tsx, web/src/AnimationMarks.tsx, web/src/MotionPreview.tsx, web/src/motion.ts, web/src/focus.ts, web/src/slidePlayer.ts, web/src/useSlideView.ts, web/src/SlidesPanel.tsx, crates/engine/engine/src/motion.rs, bindings/wasm/src/lib.rs, web/tests/hand/motion.mjs]
     target: "PowerPoint"
     gap: "A motion path has no points to edit on the slide. The pane's time line has no zoom of its own: it fits the longest step."
-    cases: [slide.editor.motion/by-hand, slide.editor.motion/names, slide.editor.motion/read-and-preview]
+    cases: [slide.editor.motion/by-hand, slide.editor.motion/names, slide.editor.motion/read-and-preview, regressions/issue-chosen-animation-stays]
     since: "2026-12-31"
   - id: slide.show.slideshow
     title: "Slide show from start or current slide, setup and custom shows: the show passes hidden slides, plays the range or the custom show set up, goes on by itself after a slide's time (Use Timings) and not by a click where the slide says so, starts again after its last slide where it loops, and shows slides built where it is set up without animation"

@@ -1509,7 +1509,7 @@ impl Writer<'_, '_> {
     }
 
     /// A slide's animations: aligned by content (then by the shape they animate), so an edit,
-    /// insert, delete or reorder keeps every other animation's object.
+    /// insert, delete or reorder keeps every animation's object.
     fn write_animations(&mut self, slide: &ObjectId, before: Option<&[Animation]>, after: &[Animation]) -> KdmResult<bool> {
         let mut existing = self.ids.animations.get(slide).cloned().unwrap_or_default();
         let before = before.unwrap_or(&[]);
@@ -1537,7 +1537,7 @@ impl Writer<'_, '_> {
         if before_values == after_values {
             return Ok(false);
         }
-        let partner = align(&before_values, &after_values);
+        let partner = align_animations(&before_values, &after_values);
         let kept: HashSet<usize> = partner.iter().flatten().copied().collect();
         let mut wrote = false;
         for (i, object) in existing.iter().enumerate() {
@@ -1567,6 +1567,27 @@ impl Writer<'_, '_> {
         self.ids.animations.insert(slide.clone(), objects);
         Ok(wrote)
     }
+}
+
+/// [`align`] for a slide's animations, several of which can be alike: what the lists have in common
+/// at both ends stays as it is, so an animation made like its neighbour is not taken for it, and one
+/// that is now somewhere else in the list is the one it was.
+fn align_animations<K: PartialEq>(before: &[(Value, K)], after: &[(Value, K)]) -> Vec<Option<usize>> {
+    let same = |(was, is): &(&(Value, K), &(Value, K))| was == is;
+    let head = before.iter().zip(after).take_while(same).count();
+    let (before_rest, after_rest) = (before.get(head..).unwrap_or_default(), after.get(head..).unwrap_or_default());
+    let tail = before_rest.iter().rev().zip(after_rest.iter().rev()).take_while(same).count();
+    let (changed, now) = (before_rest.len() - tail, after_rest.len() - tail);
+    let between = align(before_rest.get(..changed).unwrap_or_default(), after_rest.get(..now).unwrap_or_default());
+    let mut partner: Vec<Option<usize>> = (0..head).map(Some).collect();
+    partner.extend(between.into_iter().map(|was| was.map(|was| head + was)));
+    partner.extend((head + changed..before.len()).map(Some));
+    let kept: HashSet<usize> = partner.iter().flatten().copied().collect();
+    let mut moved: Vec<usize> = (0..before.len()).filter(|was| !kept.contains(was)).collect();
+    for (slot, is) in partner.iter_mut().zip(after).filter(|(slot, _)| slot.is_none()) {
+        *slot = moved.iter().position(|&was| before.get(was) == Some(is)).map(|found| moved.remove(found));
+    }
+    partner
 }
 
 /// A section or custom show as [`Writer::write_groups`] pairs and writes it (a custom show has no

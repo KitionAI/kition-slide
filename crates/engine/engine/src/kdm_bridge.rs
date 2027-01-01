@@ -1448,6 +1448,16 @@ impl Session {
         self.doc_mut()?.ensure_kdm(&origin, force).map_err(no_kdm_state)
     }
 
+    /// The ids of the animations on slide `index`, in its order: each animation keeps its own
+    /// through a change, a move, and an undo or redo of them.
+    pub fn animation_ids(&mut self, index: usize) -> Result<Vec<String>> {
+        let Some(slide) = self.doc()?.doc.slides.get(index).filter(|slide| !slide.animations.is_empty()).map(|slide| slide.id) else {
+            return Ok(Vec::new());
+        };
+        let ids = self.active_kdm(false)?.model().ids();
+        Ok(ids.slides.object(slide).map_or(&[][..], |slide| ids.animations(slide)).iter().map(ToString::to_string).collect())
+    }
+
     /// The active document's KDM state version.
     pub fn version(&mut self) -> Result<Version> {
         Ok(self.active_kdm(false)?.version())

@@ -495,19 +495,21 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Animations > Animation
 
-- `animation.set` (writes): Replaces the animations of shapes in `ids` or the selection with one effect (see `animation.list`); a `customPath` motion path goes through `points` ([[dx, dy]] in points from the shape's place), straight or `smooth`, open or `closed`.
+- `animation.set` (writes): Replaces the animations of shapes in `ids` or the selection with one effect (see `animation.list`), or only the animation `index` or the ones `indices` list (not both), each keeping its place and trigger, and its start and delay unless given; a `customPath` motion path goes through `points` ([[dx, dy]] in points from the shape's place), straight or `smooth`, open or `closed`.
   - `category` string, one of `entrance` | `emphasis` | `exit` | `path` | `media`, animation class
   - `closed` boolean, customPath: back to the start
   - `delay` integer, milliseconds
   - `duration` integer, milliseconds
   - `effect` string, an effect id from animation.list: fade, fly, zoom, wipe, appear, spin, pulse, …
   - `ids` string[]
+  - `index` integer, this one animation
+  - `indices` integer[], these animations
   - `option` string, an effect option from animation.list
   - `points` array[], customPath: where the path goes, in points from the shape's place
   - `smooth` boolean, customPath: a curve through the points
   - `spokes` integer, one of `1` | `2` | `3` | `4` | `8`, wheel, wheelOut
   - `start` string, one of `onClick` | `withPrevious` | `afterPrevious`
-- `animation.options` (writes): Sets an animation's effect option (a word from its effect's options), text build (as one, by paragraph, word or letter), a Wheel's spokes, the colour or amount an emphasis changes to, what happens after it (dim, hide) and how it starts, ends and turns back; a value the effect does not take is refused.
+- `animation.options` (writes): Sets, for animation `index`, the ones `indices` list (not both) or the selected shapes' animations, the effect option (a word from its effect's options), text build (as one, by paragraph, word or letter), a Wheel's spokes, the colour or amount an emphasis changes to, what happens after it (dim, hide) and how it starts, ends and turns back; a value the effect does not take is refused.
   - `after` string or null, after it has played: hide at once, or on the next click hideOnNextClick or dim (to afterColor); null for nothing
   - `afterColor` json, dim
   - `amount` number, how much: degrees of a spin, the scale of growShrink (1.5: half as large again), what transparency takes away (0 to 1)
@@ -515,6 +517,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `bounceEnd` number, the part of its time it gathers speed, slows down or bounces, 0 to 1
   - `color` json, the effects that change a colour
   - `index` integer, a position counted from 0 (the first is 0)
+  - `indices` integer[]
   - `option` string, an effect option from animation.list
   - `smoothEnd` number, the part of its time it gathers speed, slows down or bounces, 0 to 1
   - `smoothStart` number, the part of its time it gathers speed, slows down or bounces, 0 to 1
@@ -538,13 +541,15 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Animation Pane
 
-- `animation.remove` (writes): Removes animation `index` on the slide, or all animations of shapes in `ids`.
+- `animation.remove` (writes): Removes animation `index` or the ones `indices` list (not both) on the slide, or all animations of shapes in `ids`.
   - `ids` string[], in one of several forms of the parameters
   - `index` integer, a position counted from 0 (the first is 0); in one of several forms of the parameters
-- `animation.sound` (writes): Sets the sound that plays with animation `index` or the animations of the shapes in `ids` or the selection: one of the kit's own by its name (chime, applause, click, …), a sound file, or null for none.
+  - `indices` integer[], in one of several forms of the parameters
+- `animation.sound` (writes): Sets the sound that plays with animation `index`, the ones `indices` list (not both) or the animations of the shapes in `ids` or the selection: one of the kit's own by its name (chime, applause, click, …), a sound file, or null for none.
   - `data` string, the sound as base64, instead of path
   - `ids` string[]
   - `index` integer, a position counted from 0 (the first is 0)
+  - `indices` integer[]
   - `name` string
   - `path` file
   - `sound` string or null, one of the kit's own sounds; null for none
@@ -554,10 +559,11 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `animation.move` (writes): Moves animation `index` to position `to` in the slide's animation order.
   - `index` integer, a position counted from 0 (the first is 0)
   - `to` integer, the animation position (from 0)
-- `animation.timing` (writes): Sets start (on click, with or after previous), duration and delay of animation `index` or the selected shapes' animations. Appear and Disappear happen at once and take no duration, as a .pptx stores none for them: a duration given to them stays 0.
+- `animation.timing` (writes): Sets start (on click, with or after previous), duration and delay of animation `index`, of the ones `indices` list (not both) or of the selected shapes' animations. Appear and Disappear happen at once and take no duration, as a .pptx stores none for them: a duration given to them stays 0.
   - `delay` integer, milliseconds
   - `duration` integer, milliseconds
   - `index` integer, a position counted from 0 (the first is 0); else selected shapes
+  - `indices` integer[]
   - `repeat` integer or string, how many times it plays, or untilNextClick
   - `rewind` boolean, when it has played, the object is again as it was before it
   - `start` string, one of `onClick` | `withPrevious` | `afterPrevious`

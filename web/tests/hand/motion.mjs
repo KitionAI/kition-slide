@@ -50,6 +50,20 @@ const choose = async (e, x) => {
 }
 const row = (e, index) => id(e, `slides-animation-row-${index}`)
 
+/** Each animation's object, effect and start, in order. */
+const steps = async (e) => (await animations(e)).map(({ shape, effect, start }) => [shape, effect, start])
+const effects = async (e) => (await animations(e)).map(({ effect }) => effect)
+/** Gives the slide these animations, each on a click: [object, effect]. */
+const animate = (e, given) => e.setUp(given.map(([shape, effect]) => ({ command: 'animation.add', params: { effect, ids: [shape] } })))
+async function openPane(e, rows) {
+  await tab(e, 'animations')
+  if (!(await id(e, 'slides-pane-animation').isVisible())) await id(e, 'slides-animation-pane').click()
+  assert(await e.until(() => row(e, rows - 1).isVisible()), `the pane lists the ${rows}`)
+}
+const closePane = (e) => id(e, 'slides-animation-pane').click()
+/** The places of the rows chosen in the pane. */
+const rowsChosen = (e) => e.kit.locator('.slides-animation-row').evaluateAll((rows) => rows.flatMap((one, at) => (one.getAttribute('aria-selected') === 'true' ? [at] : [])))
+
 const list = [
   ['transitions', async (e) => {
     await prepare(e)
@@ -203,6 +217,80 @@ const list = [
     await previews(e, 'Play From')
     await id(e, 'slides-animation-pane').click()
     assert.equal(await id(e, 'slides-pane-animation').count(), 0, 'the button closes the pane')
+  }],
+
+  // One of an object's animations is that one: another effect, a time or Delete leaves the others.
+  ['pane-choice', async (e) => {
+    const { box, star } = await prepare(e)
+    await animate(e, [[box, 'fade'], [box, 'spin'], [star, 'flyOut'], [box, 'pulse']])
+    const before = await steps(e)
+    await openPane(e, 4)
+    await row(e, 1).click()
+    assert(await e.until(async () => (await rowsChosen(e)).join() === '1'), 'the one pressed is chosen, not all of its object\'s')
+    await id(e, 'slides-animations-all').click()
+    await id(e, 'slides-animation-all-wipe').click()
+    await previews(e, 'another effect')
+    assert.deepEqual(await effects(e), ['fade', 'wipe', 'flyOut', 'pulse'], 'only the chosen one has the new effect')
+    assert.deepEqual(await rowsChosen(e), [1], 'and is still chosen')
+    await press(e, 'ControlOrMeta+z', 400)
+    assert.deepEqual(await steps(e), before, 'one undo gives the old one back')
+
+    // Two of the object's three: each change of both is one step to undo.
+    await row(e, 0).click()
+    await row(e, 3).click({ modifiers: ['ControlOrMeta'] })
+    assert(await e.until(async () => (await rowsChosen(e)).join() === '0,3'), 'two are chosen')
+    await id(e, 'slides-animation-start').selectOption('afterPrevious')
+    assert(await e.until(async () => (await steps(e)).filter(([, , start]) => start === 'afterPrevious').length === 2), 'both start after the one before')
+    await e.click(480, 480)
+    await press(e, 'ControlOrMeta+z', 400)
+    assert.deepEqual(await steps(e), before, 'one undo for both')
+    await row(e, 0).click()
+    await row(e, 3).click({ modifiers: ['ControlOrMeta'] })
+    assert(await e.until(async () => (await rowsChosen(e)).join() === '0,3'), 'the two are chosen again')
+    await press(e, 'Delete', 400)
+    assert.deepEqual(await effects(e), ['spin', 'flyOut'], 'both are gone, the third is not')
+    await press(e, 'ControlOrMeta+z', 400)
+    assert.deepEqual(await steps(e), before, 'one undo for both, again')
+    await closePane(e)
+  }],
+
+  // The animation dragged is the one chosen, where it goes and when an undo takes it back.
+  ['pane-drag-undo', async (e) => {
+    const { box, oval } = await prepare(e)
+    await animate(e, [[box, 'fade'], [box, 'spin'], [oval, 'wipe']])
+    const before = await steps(e)
+    await openPane(e, 3)
+    // Not chosen first: the press chooses it, and the drag leaves it alone chosen.
+    const [from, to] = [await row(e, 0).boundingBox(), await row(e, 2).boundingBox()]
+    await e.page.mouse.move(from.x + 90, from.y + from.height / 2)
+    await e.page.mouse.down()
+    await e.page.mouse.move(from.x + 90, from.y + from.height, { steps: 3 })
+    await e.page.mouse.move(from.x + 90, to.y + to.height - 3, { steps: 4 })
+    await e.page.mouse.up()
+    assert(await e.until(async () => (await effects(e)).join() === 'spin,wipe,fade'), 'it goes to the end')
+    await e.wait(300)
+    assert.deepEqual(await rowsChosen(e), [2], 'it is chosen, its object\'s other one is not')
+    await press(e, 'ControlOrMeta+z', 400)
+    assert.deepEqual(await steps(e), before, 'undo takes it back')
+    assert.deepEqual(await rowsChosen(e), [0], 'it is chosen where it is again')
+    await press(e, 'Delete', 400)
+    assert.deepEqual(await effects(e), ['spin', 'wipe'], 'Delete takes that one')
+    await closePane(e)
+  }],
+
+  // The list keeps the keyboard when its last animation goes.
+  ['delete-twice', async (e) => {
+    const { box } = await prepare(e)
+    await animate(e, [[box, 'fade']])
+    await openPane(e, 1)
+    await row(e, 0).click()
+    await e.wait(250)
+    await press(e, 'Delete', 400)
+    assert.deepEqual(await effects(e), [], 'the first Delete takes the animation')
+    await press(e, 'Delete', 400)
+    const shapes = (await e.ask('slide.inspect', { index: 1, select: false })).shapes.map((shape) => shape.id)
+    assert(shapes.includes(box), 'the second does not take the object')
+    await closePane(e)
   }],
 
   ['show-media', async (e) => {

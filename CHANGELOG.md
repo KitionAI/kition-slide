@@ -15,9 +15,14 @@
 - Audio and video on a slide play in the show by themselves, by a click, or by their Play, Pause and Stop animations, with their trim, fades and loop, and in the video export at the same times.
 - `animation.options` sets how much an emphasis does (`amount`), its colour, and `after`: `dim` to `afterColor`, `hide` or `hideOnNextClick`. They are saved in a `.pptx` and read from one.
 - Paste and Paste Text Only leave selected words intact when the clipboard is empty or holds a shape without text.
+- Another effect for the animation chosen in the animation pane replaces that one. It replaced all of its object's animations. `animation.set` takes `index` for it, and, like `animation.remove`, `animation.timing`, `animation.options` and `animation.sound`, `indices` for several: a change of several is one step to undo.
+- The animation chosen in the pane stays the chosen one where a drag or an undo takes it. Delete after an undone drag took another object's animation, and Delete on a list just emptied deleted the object.
+- Cut, copied, pasted and duplicated objects keep their animations.
+- `animation.set` uses the `start` it is given. A spin turned counterclockwise can be turned back to clockwise.
 - Changing one animation of a `.pptx` leaves what the file says of the slide's others. An animation that plays 2.5 times keeps that when its time is changed, and a transition its spokes and whether its sound loops. They were rounded to what the menus offer.
 - The colour chosen for Color Pulse is kept, and so is the one a file gives Complementary Color, Darken or Lighten.
 - In a `.pptx` saved here, a paragraph added to a text animated by paragraph is animated too, a diagonal Wipe transition is diagonal, media controls turned off for the show stay off, and an animation after one that plays back waits until it is back.
+- `animation.sound` and `transition.sound` refuse a file that holds no sound.
 
 ## 0.2.2026123020
 

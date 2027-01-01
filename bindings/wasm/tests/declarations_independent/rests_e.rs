@@ -771,6 +771,15 @@ pub const ROWS: &[Rest] = &[
         &[("$Oval", "-", "-"), ("$S2", "animations.1", "-"), ("root", "props.slideSize", "-")],
     ),
     r("animation.set", r##"{"effect": "none", "ids": ["$Oval"]}"##, "", &[("$Oval", "-", "-"), ("$S2", "animations.1", "-")]),
+    //   `index` or `indices` (the current slide's): those animations are replaced, each read for its shape, trigger, start and delay.
+    r("animation.set", r##"{"effect": "zoom", "index": 1}"##, "part", &[("$S2", "animations.1", "-")]),
+    r("animation.set", r##"{"effect": "zoom", "indices": [0, 1], "onSlide": 2}"##, "", &[("$S2", "animations.0,animations.1", "*")]),
+    r(
+        "animation.set",
+        r##"{"effect": "customPath", "points": [[96, 0]], "indices": [1]}"##,
+        "part",
+        &[("$S2", "animations.1", "-"), ("root", "props.slideSize", "-")],
+    ),
     // animation.add: targets as animation.set; appends one animation per target (the later ones With Previous).
     r("animation.add", r##"{"effect": "pulse", "ids": ["$Rect"]}"##, "", &[("$Rect", "-", "-")]),
     r("animation.add", r##"{"effect": "pulse"}"##, "part,selection", &[("$Rect", "-", "-")]),
@@ -791,6 +800,9 @@ pub const ROWS: &[Rest] = &[
     r("animation.remove", r##"{"index": 1, "onSlide": 2}"##, "", &[("$S2", "animations.1", "*")]),
     r("animation.remove", r##"{"ids": ["$Oval"]}"##, "", &[("$Oval", "-", "-"), ("$S2", "animations.0.props.shape,animations.1", "-")]),
     r("animation.remove", r##"{}"##, "part,selection", &[("$Rect", "-", "-"), ("$S2", "animations.0,animations.1.props.shape", "-")]),
+    //   `indices`: each of those, no other animation read.
+    r("animation.remove", r##"{"indices": [1]}"##, "part", &[("$S2", "animations.1", "-")]),
+    r("animation.remove", r##"{"indices": [0, 1], "onSlide": 2}"##, "", &[("$S2", "animations.0,animations.1", "*")]),
     // animation.move: the current slide's animation `index` moved to `to` (after the ones now before that place).
     // Reviewed 2026-11-21 (task slide-animation-move-narrow): cmd/animation.rs move_anim reads no animation's
     // content (Vec::remove at `index`, Vec::insert at `to` clamped to the length left; Session::edit's refit,
@@ -805,13 +817,16 @@ pub const ROWS: &[Rest] = &[
     r("animation.timing", r##"{"ids": ["$Oval"], "start": "afterPrevious"}"##, "", &[("$Oval", "-", "-"), ("$S2", "animations.1", "-")]),
     r("animation.timing", r##"{"index": 0, "trigger": "$Oval"}"##, "", &[("$Oval", "-", "-"), ("$S2", "animations.0", "-")]),
     r("animation.timing", r##"{"index": 0, "trigger": 264}"##, "part", &[("$Oval", "-", "address"), ("$S2", "animations.0", "-")]),
+    r("animation.timing", r##"{"indices": [0, 1], "delay": 250}"##, "part", &[("$S2", "animations.0,animations.1", "-")]),
     // animation.options: as animation.timing; sets option (a motion path's default path from its effect) and text build.
     r("animation.options", r##"{"index": 1, "option": "left"}"##, "part", &[("$S2", "animations.1", "-")]),
     r("animation.options", r##"{"textBuild": "byParagraph"}"##, "part,selection", &[("$Rect", "-", "-"), ("$S2", "animations.0", "-")]),
     r("animation.options", r##"{"ids": ["$Oval"], "option": "top"}"##, "", &[("$Oval", "-", "-"), ("$S2", "animations.1", "-")]),
+    r("animation.options", r##"{"indices": [1], "option": "top"}"##, "part", &[("$S2", "animations.1", "-")]),
     // animation.sound: as animation.timing; sets the sound, its bytes added as media.
     r("animation.sound", r##"{"index": 1, "sound": "click"}"##, "part", &[("$S2", "animations.1", "-")]),
     r("animation.sound", r##"{"sound": null}"##, "part,selection", &[("$Rect", "-", "-"), ("$S2", "animations.0", "-")]),
+    r("animation.sound", r##"{"indices": [0, 1], "sound": "click"}"##, "part", &[("$S2", "animations.0,animations.1", "-")]),
     r(
         "animation.sound",
         r##"{"ids": ["$Oval"], "name": "a.mp3", "data": "SUQzAwAAAAAAAA=="}"##,

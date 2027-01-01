@@ -1530,7 +1530,7 @@ impl Session {
             let list = cmd::current_shapes(doc, sel).cloned().unwrap_or_default();
             let mut copies: Vec<Shape> = list.iter().filter(|x| ids.contains(&x.id)).cloned().collect();
             let boxes: Vec<Xfrm> = copies.iter().map(|c| xfrm_of(doc, sel, c)).collect();
-            cmd::edit::reid(doc, &mut copies);
+            let mut map = cmd::edit::reid(doc, &mut copies);
             for (c, b) in copies.iter_mut().zip(boxes) {
                 c.xfrm = Some(b);
                 c.ph = None;
@@ -1541,7 +1541,7 @@ impl Session {
                 let Some(parent) = cmd::groups_holding(&list, *id).last().copied() else { continue };
                 let Some(member) = kition_slide_model::find_shape(&list, *id) else { continue };
                 let mut copy = vec![member.clone()];
-                cmd::edit::reid(doc, &mut copy);
+                map.extend(cmd::edit::reid(doc, &mut copy));
                 inner.extend(copy.into_iter().map(|mut c| {
                     c.ph = None;
                     (parent, c)
@@ -1555,6 +1555,7 @@ impl Session {
                     children.push(copy);
                 }
             }
+            cmd::edit::animate_copies(doc, sel, &map);
             sel.shapes = new_ids;
             Ok(())
         })

@@ -46,6 +46,41 @@ fn the_editor_reads_a_slides_motion() {
     assert_eq!(doc.moving_slides().len(), 2, "a transition moves it too");
 }
 
+/// What the editor keeps an animation by: its place changes as others come, go and move, and with
+/// every undo; its id does not.
+#[test]
+fn an_animation_keeps_its_id() {
+    let (doc, _) = deck();
+    // Read back from a file, before anything was changed in it.
+    let saved = doc.save(Some("Deck.pptx")).unwrap();
+    let mut doc = {
+        drop(doc);
+        SlideDocument::open("Deck.pptx", &saved).unwrap()
+    };
+    run(&mut doc, "slide.go", json!({"index": 1}));
+    let ids = |doc: &mut SlideDocument| -> Vec<(String, String)> {
+        let motion = doc.slide_motion(1).unwrap();
+        let word = |a: &Value, key: &str| a[key].as_str().unwrap_or_else(|| panic!("no {key}: {a}")).to_owned();
+        motion["animations"].as_array().unwrap().iter().map(|a| (word(a, "effect"), word(a, "id"))).collect()
+    };
+    let as_it_was = ids(&mut doc);
+    let [(_, fade), (_, spin)] = &as_it_was[..] else { panic!("{as_it_was:?}") };
+    assert_ne!(fade, spin);
+    let said =
+        |list: &[(&str, &String)]| -> Vec<(String, String)> { list.iter().map(|(effect, id)| ((*effect).to_owned(), (*id).clone())).collect() };
+    run(&mut doc, "animation.move", json!({"index": 1, "to": 0}));
+    assert_eq!(ids(&mut doc), said(&[("spin", spin), ("fade", fade)]));
+    run(&mut doc, "edit.undo", json!({}));
+    assert_eq!(ids(&mut doc), as_it_was);
+    run(&mut doc, "animation.timing", json!({"index": 1, "duration": 300}));
+    run(&mut doc, "animation.set", json!({"index": 0, "effect": "wipe"}));
+    assert_eq!(ids(&mut doc), said(&[("wipe", fade), ("spin", spin)]));
+    run(&mut doc, "animation.remove", json!({"index": 0}));
+    assert_eq!(ids(&mut doc), said(&[("spin", spin)]));
+    run(&mut doc, "edit.undo", json!({}));
+    assert_eq!(ids(&mut doc), said(&[("wipe", fade), ("spin", spin)]));
+}
+
 #[test]
 fn a_preview_is_one_step_of_the_shows_frames() {
     let (doc, _) = deck();

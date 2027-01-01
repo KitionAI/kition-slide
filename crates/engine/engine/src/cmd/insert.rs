@@ -336,10 +336,13 @@ pub(crate) fn sound_param(s: &Session, p: &Value, cmd: &str) -> Result<Option<(S
         None if file => {
             let (name, bytes) = media_bytes(s, p, cmd)?;
             let kind = content_type(&name, &bytes);
-            if !kind.starts_with("audio/") {
-                return Err(bad(cmd, format!("{name} is not a sound")));
+            // What a file begins with does not make it a sound: it has one that can be read.
+            let bytes = std::sync::Arc::new(bytes);
+            let sounds = kind.starts_with("audio/") && kition_slide_media::probe(&bytes).is_ok_and(|info| info.audio.is_some());
+            if !sounds {
+                return Err(bad(cmd, format!("{name} is not a sound: give a sound file (WAV, MP3, AAC, M4A, FLAC, Ogg, Opus, AIFF, CAF)")));
             }
-            Ok(Some((name, kind, bytes)))
+            Ok(Some((name, kind, std::sync::Arc::unwrap_or_clone(bytes))))
         }
         None => Err(bad(
             cmd,

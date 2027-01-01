@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-animation-edit-loses-others
+feature: slide.animations.set
+intent: >-
+  An edit of some of an object's animations leaves its others: another effect for one of two, each
+  of the five commands with `indices` in one step to undo, a start that is given used, a spin
+  turned back to clockwise, and a file without a sound refused as one. Places that name no
+  animation are refused with what to give. Cut, copied, pasted and duplicated objects keep their
+  animations.
+layer: gate
+source:
+  kind: issue
+  from: 'a review of transitions and animations, 2026-12-31'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: motion_edits
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 300

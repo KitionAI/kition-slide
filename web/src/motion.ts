@@ -7,6 +7,8 @@ export type MotionSound = { id: number; name: string }
 
 /** One animation of a slide as the engine's `slideMotion` reads it; times in milliseconds. */
 export type SlideAnimation = {
+  /** Which one it is: it keeps its id where a move, an undo or another's coming and going takes it. */
+  id: string
   /** Its place in the slide's list, which the animation commands take. */
   index: number
   shape: number
@@ -63,6 +65,11 @@ function readMotion(doc: KitEngine, slide: number, revision: number): Promise<Sl
   return answer
 }
 
+/** The animations of `slide` as they are now, for what follows a command before the editor has read them. */
+async function animationsNow(doc: KitEngine | null, slide: number): Promise<SlideAnimation[]> {
+  return doc ? (JSON.parse(await doc.invoke<string>('slideMotion', slide)) as SlideMotion).animations : []
+}
+
 /** What moves on the current slide, read again after every change (not for each step of a drag). */
 export function useSlideMotion(): SlideMotion {
   const { session } = useSlides()
@@ -117,55 +124,55 @@ export function useEffects(): EffectInfo[] {
 }
 
 /**
- * The animations chosen by hand, in the pane or by their marks on the slide: they count while the
- * slide's selected shapes are theirs. `from` is the selection they were chosen at, until it is theirs.
+ * The animations chosen by hand, in the pane or by their marks on the slide, by their ids: they count
+ * while the slide's selected shapes are theirs and one of them is there. `from` is the selection they
+ * were chosen at, until it is theirs.
  */
-export type ChosenAnimations = { slide: number; count: number; indexes: number[]; shapes: string; from: string | null }
+export type ChosenAnimations = { slide: number; ids: string[]; shapes: string; from: string | null }
 
 const shapesKey = (ids: readonly number[]) => [...new Set(ids)].sort((a, b) => a - b).join()
 
 /**
  * The current slide's animations with the ones the tabs, the pane and the marks work on: those
- * chosen by hand, else every animation of the selected shapes. `choose` also selects their shapes;
- * `added` chooses those just given to the selected shapes, or moved, the slide now having `count`;
- * `change` runs a command on them, in one step when they are all of their shapes'.
+ * chosen by hand (`byHand`), else every animation of the selected shapes. `choose` also selects
+ * their shapes; `keep` chooses ones of the selected shapes, such as those just given to them;
+ * `change` runs a command on them, in one step; `now` reads the slide's animations after a command.
  */
 export function useAnimations() {
-  const { run, facts, view } = useSlides()
+  const { run, facts, view, session } = useSlides()
+  const { doc } = session
   const motion = useSlideMotion()
   const { animations } = motion
-  const { chosen: byHand, setChosen } = view
+  const { chosen: last, setChosen } = view
   const selected = facts.selection?.shapes
   const key = shapesKey(selected ?? [])
-  const held = byHand && byHand.slide === motion.slide && byHand.count === animations.length && (byHand.shapes === key || byHand.from === key) ? byHand : null
+  const held = last && last.slide === motion.slide && (last.shapes === key || last.from === key) && animations.some((animation) => last.ids.includes(animation.id)) ? last : null
+  const byHand = held !== null
   useEffect(() => {
-    if (byHand && byHand.from !== null && byHand.shapes === key) setChosen({ ...byHand, from: null })
-  }, [byHand, key, setChosen])
+    if (last && last.from !== null && last.shapes === key) setChosen({ ...last, from: null })
+  }, [last, key, setChosen])
   const chosen = useMemo(
-    () => (held ? animations.filter((animation) => held.indexes.includes(animation.index)) : animations.filter((animation) => selected?.includes(animation.shape))),
+    () => animations.filter((animation) => (held ? held.ids.includes(animation.id) : selected?.includes(animation.shape))),
     [animations, held, selected],
   )
   const choose = useCallback(
     (indexes: number[]) => {
-      const shapes = [...new Set(indexes.flatMap((at) => animations[at]?.shape ?? []))]
+      const these = indexes.flatMap((at) => animations[at] ?? [])
+      const shapes = [...new Set(these.map((animation) => animation.shape))]
       const theirs = shapesKey(shapes)
-      setChosen({ slide: motion.slide, count: animations.length, indexes, shapes: theirs, from: theirs === key ? null : key })
+      setChosen({ slide: motion.slide, ids: these.map((animation) => animation.id), shapes: theirs, from: theirs === key ? null : key })
       if (theirs !== key && shapes.length) void run('edit.select', { ids: shapes })
     },
     [animations, key, motion.slide, run, setChosen],
   )
-  const added = useCallback((indexes: number[], count: number) => setChosen({ slide: motion.slide, count, indexes, shapes: key, from: null }), [key, motion.slide, setChosen])
+  const keep = useCallback((ids: string[]) => setChosen({ slide: motion.slide, ids, shapes: key, from: null }), [key, motion.slide, setChosen])
+  // Without places a command takes every animation of the selected shapes.
   const change = useCallback(
-    async (command: string, params: Record<string, unknown>) => {
-      const shapes = new Set(chosen.map((animation) => animation.shape))
-      // Every animation of the selected shapes: the command takes the selection, in one step.
-      if (animations.filter((animation) => shapes.has(animation.shape)).length === chosen.length) return void (await run(command, params))
-      // From the last on, so that taking one away leaves the others' places.
-      for (const { index } of [...chosen].reverse()) await run(command, { ...params, index })
-    },
-    [animations, chosen, run],
+    (command: string, params: Record<string, unknown>) => run(command, byHand ? { ...params, indices: chosen.map((animation) => animation.index) } : params),
+    [byHand, chosen, run],
   )
-  return { motion, animations, chosen, choose, added, change }
+  const now = useCallback(() => animationsNow(doc, motion.slide), [doc, motion.slide])
+  return { motion, animations, chosen, byHand, choose, keep, change, now }
 }
 
 /** The sides an entrance comes from and an exit goes to; a path's `left` is where it leads. */

@@ -94,7 +94,7 @@ function ColorField({ label, color, disabled, onPick, testId }: { label: string;
 type Pair = readonly [string, string]
 
 /** What the chosen animations do; a value is the first one's, and a number they differ in is left blank. */
-function Settings({ chosen, effect, shapes, readOnly, change }: { chosen: SlideAnimation[]; effect: EffectInfo | undefined; shapes: SlideMotion['shapes']; readOnly: boolean; change: (command: string, params: Record<string, unknown>) => Promise<void> }) {
+function Settings({ chosen, effect, shapes, readOnly, change }: { chosen: SlideAnimation[]; effect: EffectInfo | undefined; shapes: SlideMotion['shapes']; readOnly: boolean; change: (command: string, params: Record<string, unknown>) => Promise<unknown> }) {
   const { t } = useSlides()
   const [first] = chosen
   const options = (params: Record<string, unknown>) => void change('animation.options', params)
@@ -142,14 +142,14 @@ function Settings({ chosen, effect, shapes, readOnly, change }: { chosen: SlideA
 
 export function AnimationPane() {
   const { view, t, run, session } = useSlides()
-  const { motion, animations, chosen, choose, added, change } = useAnimations()
+  const { motion, animations, chosen, choose, keep, change } = useAnimations()
   const effects = useEffects()
   const readOnly = useReadOnly()
   const slide = session.state?.current ?? 0
   const list = useRef<HTMLDivElement>(null)
   useListKeyboard(list, session.state?.editingText === true)
   /** Where a run of rows starts: the row last pressed alone. */
-  const anchor = useRef(0)
+  const anchor = useRef<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   /** A row dragged, and the row it would go before (`end`: after it). */
   const [drop, setDrop] = useState<{ index: number; before: number; end: boolean } | null>(null)
@@ -173,17 +173,21 @@ export function AnimationPane() {
 
   const pick = (index: number, event: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => {
     if (event.shiftKey) {
-      const [from, to] = [order.indexOf(anchor.current), order.indexOf(index)]
+      const [from, to] = [order.findIndex((at) => animations[at].id === anchor.current), order.indexOf(index)]
       return choose(order.slice(Math.min(from < 0 ? to : from, to), Math.max(from, to) + 1).sort((a, b) => a - b))
     }
-    anchor.current = index
+    anchor.current = animations[index].id
     if (isMac() ? event.metaKey : event.ctrlKey) return choose((picked.has(index) ? [...picked].filter((at) => at !== index) : [...picked, index]).sort((a, b) => a - b))
     choose([index])
   }
   const remove = () => !readOnly && chosen.length > 0 && void change('animation.remove', {})
   const moveTo = (index: number, to: number) => {
-    if (readOnly || to === index || to < 0 || to >= animations.length) return
-    void run('animation.move', { index, to }).then((answer) => answer !== null && added([to], animations.length))
+    if (!readOnly && to !== index && to >= 0 && to < animations.length) void run('animation.move', { index, to })
+  }
+  /** Moves the first chosen one `by` places; it alone is chosen then. */
+  const step = (by: number) => {
+    keep([first.id])
+    moveTo(first.index, first.index + by)
   }
   const playFrom = () => {
     const start = first ? order.indexOf(first.index) : 0
@@ -227,7 +231,7 @@ export function AnimationPane() {
       const now = first ? order.indexOf((down ? chosen[chosen.length - 1] : first).index) : down ? -1 : order.length
       const next = order[Math.max(0, Math.min(order.length - 1, now + (down ? 1 : -1)))]
       if (next !== undefined) {
-        anchor.current = next
+        anchor.current = animations[next].id
         choose([next])
       }
     } else if ((event.key === 'Delete' || event.key === 'Backspace') && !command) remove()
@@ -248,7 +252,7 @@ export function AnimationPane() {
     const { index } = animation
     return (
       <div
-        key={index}
+        key={animation.id}
         className="slides-animation-row"
         role="option"
         aria-selected={picked.has(index)}
@@ -280,8 +284,8 @@ export function AnimationPane() {
       ...STARTS.map((start) => ({ kind: 'item' as const, id: start, label: t(start), icon: START_ICONS[start], checked: chosen.length > 0 && chosen.every((animation) => animation.start === start) ? true : undefined, disabled: readOnly, run: () => void change('animation.timing', { start }) })),
       { kind: 'separator' },
       { kind: 'item', id: 'play', label: t(chosen.length > 1 ? 'motion.playChosen' : 'motion.playFrom'), icon: PlayIcon, run: playFrom },
-      { kind: 'item', id: 'earlier', label: t('moveEarlier'), icon: ArrowUpIcon, disabled: readOnly || at <= 0, run: () => moveTo(at, at - 1) },
-      { kind: 'item', id: 'later', label: t('moveLater'), icon: ArrowDownIcon, disabled: readOnly || at < 0 || at >= animations.length - 1, run: () => moveTo(at, at + 1) },
+      { kind: 'item', id: 'earlier', label: t('moveEarlier'), icon: ArrowUpIcon, disabled: readOnly || at <= 0, run: () => step(-1) },
+      { kind: 'item', id: 'later', label: t('moveLater'), icon: ArrowDownIcon, disabled: readOnly || at < 0 || at >= animations.length - 1, run: () => step(1) },
       { kind: 'separator' },
       { kind: 'item', id: 'remove', label: t('delete'), icon: TrashIcon, disabled: readOnly, run: remove },
     ],
@@ -292,21 +296,21 @@ export function AnimationPane() {
       <div className="slides-animation-tools">
         <Button size="sm" onClick={playFrom} disabled={!animations.length} data-testid="slides-animation-play"><PlayIcon size={14} aria-hidden="true" />{t(!first ? 'motion.playAll' : chosen.length > 1 ? 'motion.playChosen' : 'motion.playFrom')}</Button>
         <span className="slides-animation-tools-end">
-          <IconButton icon={ArrowUpIcon} label={t('moveEarlier')} disabled={readOnly || at <= 0} onClick={() => moveTo(at, at - 1)} />
-          <IconButton icon={ArrowDownIcon} label={t('moveLater')} disabled={readOnly || at < 0 || at >= animations.length - 1} onClick={() => moveTo(at, at + 1)} />
-          <IconButton icon={TrashIcon} label={t('removeAnimation')} disabled={readOnly || !first} onClick={remove} data-testid="slides-animation-pane-remove" />
+          <IconButton icon={ArrowUpIcon} label={t('moveEarlier')} disabled={readOnly || at <= 0} onClick={() => step(-1)} />
+          <IconButton icon={ArrowDownIcon} label={t('moveLater')} disabled={readOnly || at < 0 || at >= animations.length - 1} onClick={() => step(1)} />
+          <IconButton icon={TrashIcon} label={t('removeAnimation')} disabled={readOnly || !first} onClick={() => { remove(); list.current?.focus({ preventScroll: true }) }} data-testid="slides-animation-pane-remove" />
         </span>
       </div>
-      {animations.length ? (
-        <div ref={list} className="slides-animation-list" role="listbox" aria-multiselectable aria-label={t('motion.list')} tabIndex={0} onKeyDown={keyDown} data-testid="slides-animation-list">
-          {groups.map(({ trigger, items }) => (items.length ? (
-            <div key={trigger ?? 'own'}>
-              {trigger !== null ? <div className="slides-animation-trigger">{t('motion.onClickOf', { name: triggerName(trigger) })}</div> : null}
-              {items.map((animation, place) => row(animation, items, place))}
-            </div>
-          ) : null))}
-        </div>
-      ) : <p className="slides-animation-empty">{t('motion.empty')}</p>}
+      {/* The list keeps the keyboard when its last animation goes: the next Delete is not the object's. */}
+      <div ref={list} className="slides-animation-list" role="listbox" aria-multiselectable aria-label={t('motion.list')} tabIndex={0} onKeyDown={keyDown} data-testid="slides-animation-list">
+        {groups.map(({ trigger, items }) => (items.length ? (
+          <div key={trigger ?? 'own'}>
+            {trigger !== null ? <div className="slides-animation-trigger">{t('motion.onClickOf', { name: triggerName(trigger) })}</div> : null}
+            {items.map((animation, place) => row(animation, items, place))}
+          </div>
+        ) : null))}
+        {animations.length ? null : <p className="slides-animation-empty">{t('motion.empty')}</p>}
+      </div>
       {first ? <Settings chosen={chosen} effect={effects.find((one) => one.id === first.effect && one.category === first.category)} shapes={motion.shapes} readOnly={readOnly} change={change} /> : animations.length ? <p className="slides-animation-empty">{t('motion.chooseOne')}</p> : null}
       {menu ? <CanvasMenu at={menu} model={model} label={t('motion.menu')} onClose={() => { setMenu(null); list.current?.focus({ preventScroll: true }) }} testId="slides-animation-menu" rowIds="slides-animation-menu-" /> : null}
     </div>

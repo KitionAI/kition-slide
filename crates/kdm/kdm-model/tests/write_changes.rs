@@ -124,6 +124,42 @@ fn moving_a_slide_is_one_list_move() {
     // That it took exactly one `list_move` is a test of `kition_kit::kdm::list` (`sync_list` counts its operations).
 }
 
+/// Which animation is which does not change with the list's order, nor when two come to be alike.
+#[test]
+fn an_animation_keeps_its_object_where_it_goes() {
+    let blobs = SharedBlobs::default();
+    let mut before = slide_file();
+    let shape = before.slides[0].shapes[0].id;
+    let plays = |duration_ms: u32| kition_slide_model::Animation { shape, effect: "fade".into(), duration_ms, ..Default::default() };
+    Arc::make_mut(&mut before.slides[0]).animations = [500, 600, 700, 800].map(plays).into();
+    let (mut kdm_state, mut ids) = new_kdm_state(&before, &blobs);
+    let slide = ids.slides.object(before.slides[0].id).cloned().unwrap_or_else(|| panic!("slide"));
+    let first = ids.animations(&slide).to_vec();
+    assert_eq!(first.len(), 4);
+    let mut write = |now: &[(u32, usize)]| {
+        let mut after = before.clone();
+        Arc::make_mut(&mut after.slides[0]).animations = now.iter().map(|(ms, _)| plays(*ms)).collect();
+        let mut sink = blobs.clone();
+        kdm_state
+            .transact(&person("t"), |tx| write_changes(tx, &before, &after, &mut ids, &mut sink))
+            .unwrap_or_else(|error| panic!("write: {error}"));
+        before = after;
+        let wanted: Vec<ObjectId> = now.iter().map(|(_, at)| first[*at].clone()).collect();
+        assert_eq!(ids.animations(&slide), wanted, "{now:?}");
+        assert_eq!(kdm_state.list(&slide, "animations").unwrap_or_default(), wanted, "{now:?}");
+    };
+    // The first goes to the third place, the last to the first.
+    write(&[(600, 1), (700, 2), (500, 0), (800, 3)]);
+    write(&[(800, 3), (600, 1), (700, 2), (500, 0)]);
+    // The second is made like the third, then the first like both, then it alone is changed again.
+    write(&[(800, 3), (700, 1), (700, 2), (500, 0)]);
+    write(&[(700, 3), (700, 1), (700, 2), (500, 0)]);
+    write(&[(900, 3), (700, 1), (700, 2), (500, 0)]);
+    // Changed back, and then taken away from between the others.
+    write(&[(900, 3), (600, 1), (700, 2), (500, 0)]);
+    write(&[(900, 3), (700, 2), (500, 0)]);
+}
+
 /// A split keeps the first half's object, with a split anchor where the second half began, and
 /// makes the second half a new paragraph; a merge keeps both objects, the second merged into the
 /// first behind a merge anchor (S10, owner 2026-12-03: as Doc does).

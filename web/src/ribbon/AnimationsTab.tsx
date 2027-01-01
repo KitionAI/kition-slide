@@ -13,9 +13,9 @@ const GALLERY = ['appear', 'fade', 'fly', 'float', 'split', 'wipe', 'zoom', 'pul
 
 /** The animations of the selected objects, or the ones chosen in the pane: their effect, options, trigger and timing. A choice plays on the canvas. */
 export function AnimationsTab() {
-  const { run, query, session, enabled, facts, view, t } = useSlides()
+  const { run, session, enabled, facts, view, t } = useSlides()
   const effects = useEffects()
-  const { motion, animations, chosen, change, added } = useAnimations()
+  const { motion, animations, chosen, byHand, change, keep, now } = useAnimations()
   const slide = session.state?.current ?? 0
   const selected = facts.selection?.shapes ?? []
   const [current] = chosen
@@ -26,20 +26,27 @@ export function AnimationsTab() {
   const name = (item: EffectInfo) => t(`animation.${item.id}`)
   /** Plays `indexes` when a choice is to be seen at once. */
   const show = (indexes: number[]) => view.autoPreview && indexes.length > 0 && view.play(slide, { animations: indexes })
-  /** Gives the selected objects an effect, in place of theirs or added to them. */
+  /**
+   * Gives the selected objects an effect: in place of the animations chosen by hand, else of all of
+   * theirs, or added to them.
+   */
   const give = async (item: EffectInfo, add = false) => {
-    if ((await run(add ? 'animation.add' : 'animation.set', { effect: item.id, category: item.category })) === null) return
-    const now = (await query<{ shape: number }[]>('animation.get')) ?? []
-    const theirs = now.flatMap((animation, index) => (selected.includes(animation.shape) ? [index] : []))
-    const news = add ? theirs.filter((index) => index >= now.length - selected.length) : theirs
-    added(news, now.length)
-    show(news)
+    const effect = { effect: item.id, category: item.category }
+    const places = new Set(chosen.map((animation) => animation.index))
+    const had = new Set(animations.map((animation) => animation.id))
+    if ((await (add ? run('animation.add', effect) : change('animation.set', effect))) === null) return
+    const news = (await now()).filter((animation) => (!add && byHand ? places.has(animation.index) : selected.includes(animation.shape) && !(add && had.has(animation.id))))
+    keep(news.map((animation) => animation.id))
+    show(news.map((animation) => animation.index))
   }
   const options = async (params: Record<string, unknown>) => {
     await change('animation.options', params)
     show(chosen.map((animation) => animation.index))
   }
-  const move = (to: number) => void run('animation.move', { index: at, to }).then((answer) => answer !== null && added([to], animations.length))
+  const move = (to: number) => {
+    keep([current.id])
+    void run('animation.move', { index: at, to })
+  }
   const categories = [...new Set(effects.map((item) => item.category))]
   const gallery = (add: boolean) => categories.map((category) => (
     <MenuGroup key={category} label={t(`animationClass.${category}`)}>

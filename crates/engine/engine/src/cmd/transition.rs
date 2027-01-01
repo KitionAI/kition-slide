@@ -86,7 +86,7 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
                 t.kind = info.0.to_string();
                 t.option = option.clone();
                 t.duration_ms = duration.unwrap_or(info.3);
-                t.raw = None;
+                kition_slide_pptx::stored::effect_chosen(&mut t);
                 sl.transition = kept(t);
             }
         }
@@ -95,9 +95,10 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
     Ok(json!({"kind": info.0}))
 }
 
-/// `t`, unless it says nothing: no effect, no sound, and the slide goes on by a click.
+/// `t`, unless it says nothing: no effect, no sound, nothing else its file says of it, and the slide goes
+/// on by a click.
 fn kept(t: Transition) -> Option<Transition> {
-    (t.kind != "none" || t.advance_after_ms.is_some() || !t.advance_on_click || t.sound.is_some()).then_some(t)
+    (t.kind != "none" || t.advance_after_ms.is_some() || !t.advance_on_click || t.sound.is_some() || t.raw.is_some()).then_some(t)
 }
 
 /// `option` as a string, or an error naming what it got.
@@ -184,7 +185,9 @@ fn sound(s: &mut Session, p: &Value) -> Result<Value> {
                 && (sound.is_some() || sl.transition.is_some())
             {
                 let sl = Arc::make_mut(sl);
-                sl.transition = kept(Transition { sound, ..sl.transition.take().unwrap_or_default() });
+                let mut t = Transition { sound, ..sl.transition.take().unwrap_or_default() };
+                kition_slide_pptx::stored::sound_chosen(&mut t);
+                sl.transition = kept(t);
             }
         }
         Ok(())

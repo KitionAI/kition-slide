@@ -197,9 +197,10 @@ the slide; about 60 words a slide at most; alt text on pictures.
   its id is that slide wherever it is; where slides go (`slide.new`'s `at`, `slide.move`'s `to`)
   has as premise the gap it names: after others inserted, deleted or moved slides before it, the
   step is refused as `relocated`, the conflict giving `place` (the place as you named it, with
-  `under`, what it names now). A comment's `anchor.page` is the slide's id. Animation timing, options and removal by
-  `index` hold that animation; reordering holds the animation list. Another animation's timing
-  can change independently, but moving an animation into the addressed index is refused.
+  `under`, what it names now). A comment's `anchor.page` is the slide's id. Animation effects,
+  timing, options, sounds and removal by `index` or `indices` hold those animations; reordering
+  holds the animation list. Another animation's timing can change independently, but moving an
+  animation into an addressed index is refused.
   Animation operations selecting shapes by id hold the whole animation list, including newly
   added animations. This can also refuse an edit after another shape's animation changed.
   Retry with the refusal's `revision` after inspecting.
