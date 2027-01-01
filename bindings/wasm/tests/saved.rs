@@ -20,7 +20,7 @@ use std::time::Instant;
 
 use kition_kit::KitDocument;
 use kition_kit::kdm::{Schema, reread};
-use kition_kit::session::model::{Exchange, KdmStatePort};
+use kition_kit::session::model::{Exchange, KdmStatePort, ModelErrorCode};
 use kition_slide_kit::SlideDocument;
 use kition_slide_model::text::Autofit;
 use kition_slide_model::{Shape, ShapeKind, SlideFile};
@@ -535,6 +535,8 @@ fn creations_on_master_and_layout_shape_lists_survive() {
     }
 }
 
+/// A comment is added by `comment.add` alone, on an anchor of the slide it names; a batch that would
+/// create one is refused as read-only, whatever its anchor. Each refusal leaves the deck as it was.
 #[test]
 fn comment_creations_require_an_anchor_on_the_named_slide() {
     let bytes = mixed();
@@ -552,18 +554,27 @@ fn comment_creations_require_an_anchor_on_the_named_slide() {
             _ => shape,
         };
         let on = if anchor_kind == "other-slide" { other } else { slide };
-        let result = Exchange::new().batch(
+        let mut anchor = json!({"ids": [object], "page": on, "point": {"x": 0, "y": 0}});
+        let batch = Exchange::new().batch(
             &mut doc,
             &json!({"ops": [
-                {"op": "create", "type": "CommentThread", "ref": "$thread", "fields": {
-                    "anchor": {"ids": [object], "page": on, "point": {"x": 0, "y": 0}}, "resolved": false
-                }},
+                {"op": "create", "type": "CommentThread", "ref": "$thread", "fields": {"anchor": anchor, "resolved": false}},
                 {"op": "create", "type": "Comment", "ref": "$comment", "in": "$thread.comments", "fields": {
                     "author": "Agent", "name": "Agent", "created": "2026-11-12T00:00:00Z"
                 }},
                 {"op": "text.insert", "target": "$comment", "field": "body", "index": 0, "text": "Stored comment"}
             ]}),
             false,
+        );
+        let error = batch.expect_err("a batch created a comment");
+        assert_eq!((error.code, error.index), (ModelErrorCode::ReadOnly, Some(0)), "{anchor_kind}: {}", error.message);
+        assert!(error.message.contains("`comment.add`"), "{anchor_kind}: {}", error.message);
+        assert_eq!(before, state(&mut doc).unwrap(), "refusal is atomic: {anchor_kind}");
+        // A command names a slide by its tool id, not by its object.
+        anchor["page"] = json!(format!("slide:{}", objects[on]["id"].as_str().unwrap()));
+        let result = doc.execute(
+            "comment.add",
+            json!({"anchor": anchor, "body": "Stored comment", "author": "Agent", "name": "Agent", "created": "2026-11-12T00:00:00Z"}),
         );
         let allowed = matches!(anchor_kind, "shape" | "slide");
         assert_eq!(result.is_ok(), allowed, "{anchor_kind}: {result:?}");
@@ -572,6 +583,9 @@ fn comment_creations_require_an_anchor_on_the_named_slide() {
             run.check("create comment", &mut doc);
             report(&run.found);
         } else {
+            // Refused for the object the anchor names, not for the form of its page.
+            let refusal = result.unwrap_err();
+            assert!(refusal.contains("`anchor.ids`"), "{anchor_kind}: {refusal}");
             assert_eq!(before, state(&mut doc).unwrap(), "refusal is atomic: {anchor_kind}");
         }
     }
