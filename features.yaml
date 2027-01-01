@@ -467,7 +467,7 @@ features:
     commands: [transition.set, transition.options, transition.timing, transition.sound, transition.applyAll, transition.list]
     paths: [crates/engine/engine/src/cmd/transition.rs, crates/engine/engine/src/sounds.rs, crates/engine/engine/src/sample.rs, web/src/ribbon/TransitionsTab.tsx]
     target: "PowerPoint"
-    gap: "Save and reopen as .kslide and .pptx is proven by command for setting a transition with a duration; the feature's other commands are covered by engine tests only. No \"stop the sound before\" and no \"loop until the next sound\"."
+    gap: "Save and reopen as .kslide and .pptx is proven by command for setting a transition with a duration; the feature's other commands are covered by engine tests only. \"Stop the sound before\" and \"loop until the next sound\" cannot be set; a file that says them keeps them."
     cases: [slide.transitions.set/save-reopen, slide.transitions.set/sound]
     since: "2026-11-17"
   - id: slide.animations.set
@@ -479,7 +479,7 @@ features:
     paths: [crates/engine/engine/src/cmd/animation.rs, crates/engine/engine/src/sounds.rs, crates/engine/engine/src/sample.rs, web/src/ribbon/AnimationsTab.tsx, crates/engine/engine/src/tools.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for adding an entrance animation; the feature's other commands are covered by engine tests only.
-    cases: [slide.animations.set/save-reopen, slide.animations.set/sound-and-after, regressions/issue-7, regressions/issue-appear-timing, regressions/issue-rewind-saved, regressions/issue-animations-of-which-slide]
+    cases: [slide.animations.set/save-reopen, slide.animations.set/sound-and-after, regressions/issue-7, regressions/issue-appear-timing, regressions/issue-rewind-saved, regressions/issue-animations-of-which-slide, regressions/issue-motion-details-lost]
     since: "2026-11-17"
   - id: slide.tables.edit
     title: "Table rows, columns, cells, merging, borders, shading and styles"

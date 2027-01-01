@@ -10,7 +10,8 @@ use crate::ShapeId;
 /// A slide's timing tree (`p:timing`) as a file had it, kept so saving writes it back whole —
 /// keyframes (`p:tavLst`), property animations, media nodes and conditions the flat animation list
 /// does not model — while the slide's animations are still the ones read from it. Once they are
-/// edited, the writer builds the timing tree from the animation list instead.
+/// edited, the writer builds the timing tree from the animation list, and an animation that is still
+/// as it was read keeps its part of this one.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct KeptTiming {
@@ -19,7 +20,7 @@ pub struct KeptTiming {
     /// Every shape id the timing names, and the shape it is.
     pub targets: Vec<TimingTarget>,
     /// A digest of the slide's animations as read, with each shape named by its id in `xml`:
-    /// the kept tree is written only while the animations still digest the same.
+    /// the kept tree is written whole only while the animations still digest the same.
     pub digest: String,
 }
 
@@ -33,7 +34,9 @@ pub struct TimingTarget {
 }
 
 /// A digest of `anims` with each shape and trigger named by its id in a kept timing tree (`None`
-/// when one isn't among `targets`): equal digests mean the same animations of the same shapes.
+/// when one isn't among `targets`): equal digests mean the same animations of the same shapes. Of a
+/// sound it says only that there is one: which, is the animation's own to say where the tree is
+/// written.
 pub fn timing_digest(anims: &[Animation], targets: &[TimingTarget]) -> Option<String> {
     let spid = |s: ShapeId| targets.iter().find(|t| t.shape == s).map(|t| ShapeId(t.spid));
     let mut named = Vec::with_capacity(anims.len());
@@ -44,6 +47,7 @@ pub fn timing_digest(anims: &[Animation], targets: &[TimingTarget]) -> Option<St
             Some(t) => Some(spid(t)?),
             None => None,
         };
+        a.sound = a.sound.map(|_| crate::MediaId(0));
         named.push(a);
     }
     let json = serde_json::to_string(&named).ok()?;
@@ -74,7 +78,9 @@ pub struct Transition {
     /// Embedded sound media.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sound: Option<crate::MediaId>,
-    /// Unmodelled transition XML kept for round-trip.
+    /// What the file's `p:transition` says that the members above do not, kept for round-trip: an
+    /// effect that is not modelled, or more of one that is (a clock of eight spokes), and of the
+    /// sound that it loops or only stops the one playing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub raw: Option<String>,
 }
@@ -291,6 +297,54 @@ impl Default for Animation {
             auto_reverse: false,
         }
     }
+}
+
+/// The longest an animation plays (ms), repeats included.
+const MAX_LENGTH_MS: f64 = 600_000.0;
+
+impl Animation {
+    /// How long it plays (ms) on a shape, or on each of the words or letters its text is built by:
+    /// its duration times its repeats (until the next click: once), twice when it plays back.
+    pub fn play_ms(&self) -> f64 {
+        let once = f64::from(self.duration_ms) * if self.auto_reverse { 2.0 } else { 1.0 };
+        let repeats = if self.repeat == u32::MAX { 1.0 } else { f64::from(self.repeat.max(1)) };
+        (once * repeats).min(MAX_LENGTH_MS)
+    }
+
+    /// How long after a word or letter of a text built by them the next one starts (ms): a tenth of
+    /// the effect's time. One that shows at once still takes them one by one.
+    pub fn apart_ms(&self) -> f64 {
+        if self.duration_ms <= 1 { 50.0 } else { f64::from(self.duration_ms) / 10.0 }
+    }
+}
+
+/// The words or letters a text plays by when it is built by them, `build` saying which: for each
+/// paragraph the one each of its characters is of, and how many there are. Spaces go with what is
+/// before them, and each ideograph is a word.
+pub fn text_units(text: &crate::text::TextBody, build: TextBuild) -> (Vec<Vec<u32>>, usize) {
+    let ideograph = |c: char| matches!(u32::from(c), 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0x2_0000..=0x3_FFFF);
+    let mut count = 0u32;
+    let mut of = Vec::with_capacity(text.paragraphs.len());
+    for paragraph in &text.paragraphs {
+        // A paragraph starts a unit of its own.
+        let mut inside = false;
+        let text = paragraph.text();
+        let chars = text.chars().map(|c| {
+            let starts = if c.is_whitespace() {
+                inside = false;
+                false
+            } else if build == TextBuild::ByLetter || ideograph(c) {
+                inside = false;
+                true
+            } else {
+                !std::mem::replace(&mut inside, true)
+            };
+            count += u32::from(starts);
+            count.saturating_sub(1)
+        });
+        of.push(chars.collect());
+    }
+    (of, count as usize)
 }
 
 /// The words [`Animation::after`] takes.

@@ -1,0 +1,26 @@
+format: 1
+id: regressions/issue-motion-details-lost
+feature: slide.animations.set
+intent: >-
+  What a .pptx says of its motion stays when something else of it is changed: the other
+  animations' details and an animation's own repeat of 2.5 times, a transition's spokes and its
+  sound that loops, the chosen colour of a colour pulse and the target colour of the effects that
+  change a colour, media controls turned off for the show. A paragraph added to a text animated by
+  paragraph is animated, a diagonal wipe stays diagonal, and an animation after one that turns
+  back waits until it is back.
+layer: gate
+source:
+  kind: issue
+  from: 'a review of transitions and animations, 2026-12-31'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-pptx
+      test: motion_details
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 300

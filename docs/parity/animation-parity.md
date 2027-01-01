@@ -27,7 +27,7 @@ three groups, with its Effect Options. All 48 round-trip through PPTX
 |---|---|---|
 | Effect Options per transition | yes | yes |
 | Duration, advance on click / after time, Apply To All | yes | yes |
-| Transition sounds | yes | yes: 16 sounds of the kit's own or a file, played by the show and in the movie; no "stop previous sound", no "loop until next sound" |
+| Transition sounds | yes | yes: 16 sounds of the kit's own or a file, played by the show and in the movie; "stop previous sound" and "loop until next sound" cannot be set, and a file keeps those it has |
 | Preview in the editor | yes | yes: on the canvas, as a transition or an option is chosen and by the Preview button |
 | Morph: objects move, resize, recolour | yes | yes |
 | Morph: Words and Characters | yes | yes |
@@ -64,7 +64,7 @@ In, Wipe, Zoom, Float In, Grow/Shrink, Pulse, Spin, motion lines): weighted, ~85
 | Played in the slide show | yes | yes: click steps, With/After Previous, delays, repeats, rewind, smooth start and end, bounce end, triggers, builds by paragraph, word and letter |
 | Motion path editing (edit points, reverse, lock) | yes | partly (no edit points) |
 | Multiple animations on one object | yes | yes |
-| Round trip of the timing tree | yes | flattened to the pane list on read, rebuilt on write (`every_animation_effect_survives`) |
+| Round trip of the timing tree | yes | flattened to the pane list on read, rebuilt on write (`every_animation_effect_survives`); an animation left as it is keeps what its file says of it (`motion_details.rs`) |
 
 ## Playback
 

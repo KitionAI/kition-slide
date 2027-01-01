@@ -167,8 +167,8 @@ or writes them, and the object model refuses writes to the read-only ones:
 | a master's and a layout's `hf` | their header and footer switches |
 | `Slide.props.notesPage` | the notes page without its notes, which are the slide's `notes`: they are written in it |
 | `Slide.props.fileId` | the slide's id in the file, when a shape of the file had that number too |
-| `Slide.props.timing` | the timing tree as read, written back while the animations are unchanged |
-| `Slide.transition.raw` | transition XML Kition does not model |
+| `Slide.props.timing` | the timing tree as read, written back while the animations are unchanged; once some are, the others keep their parts of it |
+| `Slide.transition.raw` | what the transition says that Kition does not model: an effect, more spokes, a sound that loops |
 | a shape's `diagram`, `prompts` | a smart graphic's diagram parts, written back while its group's shapes are unchanged, and its prompt texts |
 | a shape's `fallback` | what a text box with an equation gives readers without equations (a picture of it), written back while the shape is unchanged |
 | a shape's `xml`, `rels`, `preview` | an object Kition does not model (`kind` `opaque`, read-only; a newer chart, a 3D model, a zoom: all the forms the file gives it) and the parts it names |
@@ -660,7 +660,7 @@ tool id `slide:` + `id`.
 | `hidden` | boolean |  | required | Skipped in a slide show. |
 | `showMasterShapes` | boolean |  | required | The layout's and master's shapes show on it. |
 | `tags` | [`Tags`](#tags) |  |  |  |
-| `timing` | object: `xml`, `targets`, `digest` |  |  | The timing tree as read, written back while the animations are unchanged. |
+| `timing` | object: `xml`, `targets`, `digest` |  |  | The timing tree as read, written back while the animations are unchanged; once some are, the others keep their parts of it. |
 | `notesPage` | string |  |  | The notes page as read from a .pptx, without the notes (they are the slide's own `notes`, written in it). |
 | `fileId` | integer (≥ 256, ≤ 2147483647, multiple of 1) |  |  | The id a .pptx gave the slide when a shape of the file had that number too: the slide is written with it again. |
 
@@ -670,7 +670,7 @@ tool id `slide:` + `id`.
 | --- | --- | --- | --- | --- |
 | `xml` | string |  | required | The timing XML (`p:timing`), naming shapes by their ids in the file it was read from. |
 | `targets` | array of object: `spid`, `shape` |  | required | Every shape `xml` names. |
-| `digest` | string |  | required | A digest of the animations as read: while they digest the same, `xml` is written back. |
+| `digest` | string |  | required | A digest of the animations as read: while they digest the same, `xml` is written back whole. |
 
 `Slide.transition` members:
 
@@ -682,7 +682,7 @@ tool id `slide:` + `id`.
 | `advanceOnClick` | boolean |  | required |  |
 | `advanceAfter` | integer | milliseconds |  | Advances after this time. |
 | `sound` | [`ObjectRef`](#objectref) |  |  | The `Media` object of the sound, by its object id. |
-| `raw` | string |  |  | Transition XML Kition does not model as read from a .pptx, written back unchanged. |
+| `raw` | string |  |  | What a .pptx says of the transition that the other members do not (an effect Kition does not model, a sound that loops), written back while it fits them. |
 
 ### `Table`
 

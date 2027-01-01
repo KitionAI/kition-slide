@@ -39,7 +39,7 @@ table, a chart, a media clip, an ink layer, or an object read from a PPTX that K
 model (`opaque`: its XML is kept and written back). Text bodies hold paragraphs of runs with
 DrawingML properties; formatting resolves slide → layout → master → theme at render time.
 Transitions live on slides; animations are the flat ordered list the Animation Pane shows, rebuilt
-into the PPTX timing tree on save.
+into the PPTX timing tree on save. An animation left as it was read keeps its part of the file's tree.
 
 A document is stored as a `kit.slide` KDM state (`crates/kdm/kdm-model/model/schema.json`): one
 object table, written to a `.kslide`'s `content.json`.

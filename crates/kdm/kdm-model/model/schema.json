@@ -267,9 +267,9 @@
                   },
                   "description": "Every shape `xml` names."
                 },
-                "digest": { "kind": "string", "description": "A digest of the animations as read: while they digest the same, `xml` is written back." }
+                "digest": { "kind": "string", "description": "A digest of the animations as read: while they digest the same, `xml` is written back whole." }
               },
-              "description": "The timing tree as read, written back while the animations are unchanged.",
+              "description": "The timing tree as read, written back while the animations are unchanged; once some are, the others keep their parts of it.",
               "optional": true
             },
             "notesPage": {
@@ -298,7 +298,7 @@
             "advanceOnClick": { "kind": "boolean" },
             "advanceAfter": { "kind": "integer", "unit": "ms", "description": "Advances after this time.", "optional": true },
             "sound": { "type": "ObjectRef", "description": "The `Media` object of the sound, by its object id.", "optional": true },
-            "raw": { "kind": "string", "description": "Transition XML Kition does not model as read from a .pptx, written back unchanged.", "optional": true }
+            "raw": { "kind": "string", "description": "What a .pptx says of the transition that the other members do not (an effect Kition does not model, a sound that loops), written back while it fits them.", "optional": true }
           }
         },
         "rawExt": { "kind": "string", "optional": true, "readOnly": true },

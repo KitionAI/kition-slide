@@ -1203,21 +1203,17 @@ fn slide_xml(x: &mut Exp, o: &mut Out, s: &Slide, comment_rel: Option<&str>) -> 
     if let Some(t) = &s.transition {
         timing::transition(&mut w, x, o, t);
     }
-    // The timing tree the slide was read with while its animations and how its clips play are
-    // unchanged; else built.
-    if let Some(kept) = s.timing.as_ref().and_then(|k| timing::kept_xml(k, &s.animations, &s.shapes, &ids)) {
-        w.raw(&kept);
-    } else {
-        let mut sounds = std::collections::HashMap::new();
-        for id in s.animations.iter().filter_map(|a| a.sound) {
-            if !sounds.contains_key(&id)
-                && let Some(rel) = x.media_rel(o, id, "audio")
-            {
-                sounds.insert(id, rel);
-            }
+    let mut sounds = std::collections::HashMap::new();
+    for id in s.animations.iter().filter_map(|a| a.sound) {
+        if !sounds.contains_key(&id)
+            && let Some(rel) = x.media_rel(o, id, "audio")
+        {
+            sounds.insert(id, rel);
         }
-        timing::timing(&mut w, &s.animations, &s.shapes, &ids, &sounds);
     }
+    // The timing tree the slide was read with, as far as its animations and how its clips play are
+    // unchanged; the rest is built.
+    timing::timing(&mut w, &s.animations, &s.shapes, &ids, &sounds, s.timing.as_ref());
     let mut extensions = W::frag();
     crate::diagram_ids::write(&mut extensions, &s.shapes);
     if let Some(raw) = &s.raw_ext {
@@ -1901,6 +1897,14 @@ fn show_pr(w: &mut W, p: &SlideFile) {
     w.open0("p:penClr");
     dml::color(w, &s.pen_color);
     w.close("p:penClr");
+    // Said only where they are off: a show has them.
+    if !s.show_media_controls {
+        w.open0("p:extLst");
+        w.open("p:ext", A::new().a("uri", crate::read::EXT_MEDIA_CONTROLS));
+        w.empty("p14:showMediaCtrls", A::new().a("xmlns:p14", NS_P14).a("val", 0));
+        w.close("p:ext");
+        w.close("p:extLst");
+    }
     w.close("p:showPr");
 }
 

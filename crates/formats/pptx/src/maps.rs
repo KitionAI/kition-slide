@@ -54,6 +54,8 @@ fn transition_from_xml_raw(e: &El) -> Option<(String, String)> {
         "cut" => (k("cut"), if e.bool("thruBlk") == Some(true) { k("throughBlack") } else { String::new() }),
         "push" => (k("push"), dir("l")),
         "wipe" => (k("wipe"), dir("l")),
+        // A wipe towards a corner.
+        "strips" => (k("wipe"), dir("lu")),
         "split" => {
             let o = e.attr("orient").unwrap_or("horz");
             let d = e.attr("dir").unwrap_or("out");
@@ -149,6 +151,7 @@ pub fn transition_to_xml(w: &mut W, kind: &str, option: &str) -> Option<&'static
         "fade" => w.empty("p:fade", A::new().t("thruBlk", option == "throughBlack")),
         "cut" => w.empty("p:cut", A::new().t("thruBlk", option == "throughBlack")),
         "push" => w.empty("p:push", A::new().a("dir", lrud("u"))),
+        "wipe" if matches!(option, "lu" | "ru" | "ld" | "rd") => w.empty("p:strips", A::new().a("dir", option)),
         "wipe" => w.empty("p:wipe", A::new().a("dir", lrud("r"))),
         "split" => {
             let (o, d) = match option {
@@ -396,10 +399,6 @@ mod tests {
                     continue;
                 }
                 assert_eq!(k, *kind, "kind for {kind}/{o}");
-                // PresentationML wipes have no diagonal directions.
-                if *kind == "wipe" && matches!(o, "upLeft" | "upRight" | "downLeft" | "downRight") {
-                    continue;
-                }
                 if !o.is_empty() {
                     assert_eq!(opt, o, "option for {kind}");
                 }

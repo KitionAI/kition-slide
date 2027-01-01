@@ -25,11 +25,8 @@ pub fn transition(imp: &mut Imp, part: &Part, t: &El) -> Option<Transition> {
             tr.option = o;
         }
         None => match effect {
-            Some(_) => {
-                // One Kition does not model: its XML is kept and written back.
-                tr.kind = kition_slide_model::anim::OTHER_TRANSITION.into();
-                tr.raw = Some(part.keep(t));
-            }
+            // One Kition does not model: its XML is kept and written back.
+            Some(_) => tr.kind = kition_slide_model::anim::OTHER_TRANSITION.into(),
             None => tr.kind = "none".into(),
         },
     }
@@ -43,7 +40,8 @@ pub fn transition(imp: &mut Imp, part: &Part, t: &El) -> Option<Transition> {
     if let Some(snd) = t.path(&["sndAc", "stSnd", "snd"]) {
         tr.sound = dml::media_ref(imp, part, snd);
     }
-    if tr.kind == "none" && tr.advance_on_click && tr.advance_after_ms.is_none() && tr.sound.is_none() {
+    tr.raw = crate::write::timing::transition_rest(t, &part.ns, &tr);
+    if tr.kind == "none" && tr.advance_on_click && tr.advance_after_ms.is_none() && tr.sound.is_none() && tr.raw.is_none() {
         return None;
     }
     Some(tr)
@@ -100,6 +98,8 @@ fn max_dur(e: &El, depth: usize) -> Option<u32> {
             && let Some(d) = ms_attr(c, "dur")
             && d > 1
         {
+            // There and back.
+            let d = if c.bool("autoRev") == Some(true) { d.saturating_mul(2) } else { d };
             best = Some(best.map_or(d, |b: u32| b.max(d)));
         }
         if let Some(d) = max_dur(c, depth + 1) {
@@ -109,25 +109,43 @@ fn max_dur(e: &El, depth: usize) -> Option<u32> {
     best
 }
 
+/// The time node of an effect in a timing tree.
+#[derive(Clone, Copy)]
+pub(crate) struct Node<'a> {
+    /// Its place among the tree's effects ([`each_effect`]).
+    pub(crate) at: usize,
+    pub(crate) ctn: &'a El,
+}
+
+/// An animation of the list, and where the timing tree it was read from says it.
+pub(crate) struct Said<'a> {
+    pub(crate) animation: Animation,
+    /// The shape's id in the tree, and the effect's build group.
+    pub(crate) spid: u32,
+    pub(crate) group: u32,
+    /// Its effect, or one for each paragraph of a by-paragraph build.
+    pub(crate) nodes: Vec<Node<'a>>,
+}
+
 /// Flatten the timing tree into the Animation Pane list; `sound` finds the media a sound names.
-pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape], sound: &mut dyn FnMut(&El) -> Option<MediaId>) -> Vec<Animation> {
+pub(crate) fn said<'a>(ctx: &IdCtx, timing: &'a El, shapes: &[Shape], sound: &mut dyn FnMut(&El) -> Option<MediaId>) -> Vec<Said<'a>> {
     let Some(tn) = timing.child("tnLst") else { return vec![] };
     let mut found = vec![];
     collect(tn, None, &mut found, 0);
     // Paragraph builds (`bldP build="p"`) by (spid, grpId).
-    let by_para: Vec<(u32, String)> = timing
+    let by_para: Vec<(u32, u32)> = timing
         .child("bldLst")
         .map(|b| {
             b.children_named("bldP")
                 .filter(|p| p.attr("build") == Some("p"))
-                .filter_map(|p| Some((p.u32("spid")?, p.attr("grpId").unwrap_or("0").to_string())))
+                .filter_map(|p| Some((p.u32("spid")?, p.u32("grpId").unwrap_or(0))))
                 .collect()
         })
         .unwrap_or_default();
     let clip = |spid: u32| ctx.lookup(spid).and_then(|id| find_shape(shapes, id)).is_some_and(|shape| matches!(shape.kind, ShapeKind::Media(_)));
     let mut autoplays = plays(&found, &clip).len();
-    let mut out: Vec<(Animation, u32, String)> = vec![];
-    for f in found {
+    let mut out: Vec<Said> = vec![];
+    for (at, f) in found.into_iter().enumerate() {
         // A clip that plays by itself says so itself (`MediaClip::autoplay`).
         if autoplays > 0 && f.trigger.is_none() {
             autoplays -= 1;
@@ -142,11 +160,7 @@ pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape], sound: &mut dyn Fn
         let Some(shape) = ctx.lookup(file_id) else { continue };
         let paragraph = tgt.path(&["txEl", "pRg"]).and_then(|p| p.u32("st"));
         let effect = maps::effect_for_preset(class, preset).unwrap_or_else(|| maps::fallback_effect(class));
-        let start = match c.attr("nodeType") {
-            Some("clickEffect") => AnimStart::OnClick,
-            Some("afterEffect") => AnimStart::AfterPrevious,
-            _ => AnimStart::WithPrevious,
-        };
+        let start = start_of(c);
         let mut a = Animation {
             shape,
             class,
@@ -154,7 +168,7 @@ pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape], sound: &mut dyn Fn
             option: maps::option_from_subtype(effect, sub),
             start,
             duration_ms: max_dur(c, 0).unwrap_or(0),
-            delay_ms: c.path(&["stCondLst", "cond"]).and_then(|d| ms_attr(d, "delay")).unwrap_or(0),
+            delay_ms: delay_of(c),
             paragraph,
             trigger: f.trigger.and_then(|t| ctx.lookup(t)),
             preset_id: Some(preset),
@@ -225,18 +239,61 @@ pub fn animations(ctx: &IdCtx, timing: &El, shapes: &[Shape], sound: &mut dyn Fn
             Some("lt") => TextBuild::ByLetter,
             _ => TextBuild::AsOne,
         };
-        let grp = c.attr("grpId").unwrap_or("0").to_string();
+        let (group, node) = (c.u32("grpId").unwrap_or(0), Node { at, ctn: c });
         // Collapse a paragraph-by-paragraph build into one animation.
-        if paragraph.is_some() && by_para.iter().any(|(s, g)| *s == file_id && *g == grp) {
-            if out.last().is_some_and(|(l, lf, lg)| *lf == file_id && *lg == grp && l.text_build == TextBuild::ByParagraph) {
+        if paragraph.is_some() && by_para.contains(&(file_id, group)) {
+            if let Some(last) = out.last_mut()
+                && (last.spid, last.group, last.animation.text_build) == (file_id, group, TextBuild::ByParagraph)
+            {
+                last.nodes.push(node);
                 continue;
             }
             a.text_build = TextBuild::ByParagraph;
             a.paragraph = None;
         }
-        out.push((a, file_id, grp));
+        out.push(Said { animation: a, spid: file_id, group, nodes: vec![node] });
     }
-    out.into_iter().map(|(a, _, _)| a).collect()
+    out
+}
+
+/// What starts the effect of time node `effect`.
+pub(crate) fn start_of(effect: &El) -> AnimStart {
+    match effect.attr("nodeType") {
+        Some("clickEffect") => AnimStart::OnClick,
+        Some("afterEffect") => AnimStart::AfterPrevious,
+        _ => AnimStart::WithPrevious,
+    }
+}
+
+/// How long the effect of time node `effect` waits once it is started (ms).
+pub(crate) fn delay_of(effect: &El) -> u32 {
+    effect.path(&["stCondLst", "cond"]).and_then(|cond| ms_attr(cond, "delay")).unwrap_or(0)
+}
+
+/// The paragraph the effect of time node `effect` plays on.
+pub(crate) fn paragraph_of(effect: &El) -> Option<u32> {
+    effect.find("spTgt")?.path(&["txEl", "pRg"])?.u32("st")
+}
+
+/// Calls `f` on the time node of every effect of the tree with its place among them, in the order
+/// [`said`] reads them.
+pub(crate) fn each_effect(timing: &mut El, f: &mut dyn FnMut(usize, &mut El)) {
+    fn walk(e: &mut El, at: &mut usize, f: &mut dyn FnMut(usize, &mut El), depth: usize) {
+        if depth > 64 || *at > 10_000 {
+            return;
+        }
+        for c in e.elements_mut() {
+            if c.is("cTn") && c.has_attr("presetClass") {
+                f(*at, c);
+                *at += 1;
+            } else {
+                walk(c, at, f, depth + 1);
+            }
+        }
+    }
+    if let Some(tn) = timing.elements_mut().find(|e| e.is("tnLst")) {
+        walk(tn, &mut 0, f, 0);
+    }
 }
 
 /// Most bytes of a timing tree kept whole.
@@ -247,8 +304,24 @@ const MAX_KEPT_TIMING: usize = 4 << 20;
 const KNOWN_PREFIXES: &[&str] = &["p", "a", "r", "mc", "xml", "xmlns", ""];
 
 /// The slide's timing tree kept whole (see [`KeptTiming`]), when every shape it names was read and
-/// it uses no relationships (sounds) or unknown markup outside extensions.
-pub fn kept(part: &Part, ctx: &IdCtx, timing: &El, anims: &[Animation]) -> Option<KeptTiming> {
+/// it uses no relationships or unknown markup outside extensions. The sound of an animation is a
+/// relationship, and the animation has it: the tree says that it plays one and not which
+/// ([`crate::write::timing::kept_xml`] does).
+pub(crate) fn kept(part: &Part, ctx: &IdCtx, timing: &El, said: &[Said], shapes: &[Shape]) -> Option<KeptTiming> {
+    let sounding: Vec<usize> = said.iter().filter(|s| s.animation.sound.is_some()).flat_map(|s| s.nodes.iter().map(|node| node.at)).collect();
+    let silent;
+    let timing = if sounding.is_empty() {
+        timing
+    } else {
+        let mut tree = timing.clone();
+        each_effect(&mut tree, &mut |at, effect| {
+            if sounding.contains(&at) {
+                crate::write::timing::name_sound(effect, None);
+            }
+        });
+        silent = tree;
+        &silent
+    };
     if super::has_rel_refs(timing) || !plain(timing, 0) {
         return None;
     }
@@ -260,10 +333,15 @@ pub fn kept(part: &Part, ctx: &IdCtx, timing: &El, anims: &[Animation]) -> Optio
             targets.push(TimingTarget { spid, shape: ctx.lookup(spid)? });
         }
     }
-    let digest = kition_slide_model::anim::timing_digest(anims, &targets)?;
+    let animations: Vec<Animation> = said.iter().map(|s| s.animation.clone()).collect();
+    let digest = crate::write::timing::digest(&animations, &targets, shapes)?;
     let xml = part.keep(timing);
     (xml.len() <= MAX_KEPT_TIMING).then_some(KeptTiming { xml, targets, digest })
 }
+
+/// What a time node says of its effect's bounce, of 2010: the writer puts a tree that has them
+/// behind a choice.
+pub(crate) const BOUNCES: [&str; 2] = ["p14:presetBounceEnd", "p14:bounceEnd"];
 
 /// No prefixes but known ones outside `p:extLst` and `mc:AlternateContent`.
 fn plain(e: &El, depth: usize) -> bool {
@@ -274,7 +352,7 @@ fn plain(e: &El, depth: usize) -> bool {
         return true;
     }
     let known = |name: &str| KNOWN_PREFIXES.contains(&name.split_once(':').map_or("", |(p, _)| p));
-    known(&e.name) && e.attrs.iter().all(|(k, _)| known(k)) && e.elements().all(|c| plain(c, depth + 1))
+    known(&e.name) && e.attrs.iter().all(|(k, _)| known(k) || BOUNCES.contains(&k.as_str())) && e.elements().all(|c| plain(c, depth + 1))
 }
 
 /// Every `spid` attribute value in `e`, in document order.

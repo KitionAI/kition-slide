@@ -1167,8 +1167,9 @@ fn read_slide(imp: &mut Imp, part: &Part, doc: &Doc, id: SlideId, layout: Layout
     }
     if let Some(t) = root.child("timing") {
         crate::playback::apply(t, &mut s.shapes, &|spid| ctx.lookup(spid));
-        s.animations = timing::animations(&ctx, t, &s.shapes, &mut |sound| dml::media_ref(imp, part, sound));
-        s.timing = timing::kept(part, &ctx, t, &s.animations);
+        let said = timing::said(&ctx, t, &s.shapes, &mut |sound| dml::media_ref(imp, part, sound));
+        s.timing = timing::kept(part, &ctx, t, &said, &s.shapes);
+        s.animations = said.into_iter().map(|said| said.animation).collect();
     }
     // The slide's extensions but the ones the writer makes again: its diagrams' ids and its modern
     // comment part's relationship (`p188:commentRel`).
@@ -1219,6 +1220,9 @@ fn text_anchor(slide: &kition_slide_model::Slide, comment: &mut Comment) {
 
 /// The `p:ext` URI of a slide's modern comment part relationship (`p188:commentRel`, [MS-PPTX]).
 pub(crate) const EXT_COMMENT_REL: &str = "{6950BFC3-D8DA-4A85-94F7-54DA5524770B}";
+
+/// The `p:ext` URI of whether a show has media controls (`p14:showMediaCtrls`, [MS-PPTX]).
+pub(crate) const EXT_MEDIA_CONTROLS: &str = "{2FDB2607-1784-4EEB-B798-7EB5836EED8A}";
 
 /// Comment authors by id: legacy `commentAuthors.xml` (numeric ids) and modern `authors.xml`
 /// (GUIDs): name, initials, user id, identity provider.
@@ -1419,6 +1423,7 @@ fn read_show(sp: &El, shows: &HashMap<String, String>) -> ShowSettings {
         without_narration: sp.bool("showNarration") == Some(false),
         without_animation: sp.bool("showAnimation") == Some(false),
         use_timings: sp.bool("useTimings").unwrap_or(true),
+        show_media_controls: sp.child("extLst").and_then(|list| list.find("showMediaCtrls")).and_then(|c| c.bool("val")).unwrap_or(true),
         ..Default::default()
     };
     if sp.child("browse").is_some() {

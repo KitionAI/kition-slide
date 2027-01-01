@@ -21,10 +21,9 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use kition_slide_color::{Rgba, SchemeSlot};
-use kition_slide_model::anim::{AnimClass, AnimStart, Animation, TextBuild, entrance_of};
+use kition_slide_model::anim::{AnimClass, AnimStart, Animation, TextBuild, entrance_of, text_units};
 use kition_slide_model::resolve::{self, Ctx};
 use kition_slide_model::style::Fill;
-use kition_slide_model::text::TextBody;
 use kition_slide_model::{Color, MediaId, ShapeId, SlideFile};
 use kurbo::{CubicBez, ParamCurve, ParamCurveArclen, Point, Vec2};
 
@@ -109,33 +108,6 @@ fn build_of(a: &Animation) -> TextBuild {
     if a.effect == "wave" && a.text_build == TextBuild::AsOne { TextBuild::ByLetter } else { a.text_build }
 }
 
-/// The words or letters of `text`; spaces go with what is before them, and each ideograph is a word.
-fn units(text: &TextBody, build: TextBuild) -> (Vec<Vec<u32>>, usize) {
-    let ideograph = |c: char| matches!(u32::from(c), 0x2E80..=0x9FFF | 0xAC00..=0xD7AF | 0xF900..=0xFAFF | 0x2_0000..=0x3_FFFF);
-    let mut count = 0u32;
-    let mut of = Vec::with_capacity(text.paragraphs.len());
-    for paragraph in &text.paragraphs {
-        // A paragraph starts a unit of its own.
-        let mut inside = false;
-        let text = paragraph.text();
-        let chars = text.chars().map(|c| {
-            let starts = if c.is_whitespace() {
-                inside = false;
-                false
-            } else if build == TextBuild::ByLetter || ideograph(c) {
-                inside = false;
-                true
-            } else {
-                !std::mem::replace(&mut inside, true)
-            };
-            count += u32::from(starts);
-            count.saturating_sub(1)
-        });
-        of.push(chars.collect());
-    }
-    (of, count as usize)
-}
-
 /// A slide's animations as a slide show plays them ([`Playback::new`]).
 #[derive(Clone, Debug, Default)]
 pub struct Playback {
@@ -153,9 +125,6 @@ pub struct Moment<'a> {
     pub done: &'a [usize],
     pub playing: Option<(usize, f64)>,
 }
-
-/// The longest an animation plays (ms), repeats included.
-const MAX_LENGTH_MS: f64 = 600_000.0;
 
 impl Playback {
     /// The steps of slide `index` (none when there is no such slide). Step 0 is always there,
@@ -243,13 +212,13 @@ impl Playback {
                 let build = build_of(a);
                 let text =
                     shape.and_then(|s| s.text.as_ref()).filter(|_| paragraph.is_none() && matches!(build, TextBuild::ByWord | TextBuild::ByLetter));
-                let units = text.map(|text| units(text, build)).filter(|(_, count)| *count > 1).map(|(of, count)| {
-                    // One that shows at once still takes them one by one.
-                    let apart = if a.duration_ms <= 1 { 50.0 } else { f64::from(a.duration_ms) / 10.0 };
-                    Count { of: Arc::new(of), count, apart }
+                let units = text.map(|text| text_units(text, build)).filter(|(_, count)| *count > 1).map(|(of, count)| Count {
+                    of: Arc::new(of),
+                    count,
+                    apart: a.apart_ms(),
                 });
                 let forever = a.repeat == u32::MAX && a.duration_ms > 0;
-                let one = play_length(a);
+                let one = a.play_ms();
                 let length = one + units.as_ref().map_or(0.0, |u| u.apart * (u.count - 1) as f64);
                 end = end.max(begin + length);
                 if let Some(s) = steps.get_mut(at) {
@@ -308,7 +277,7 @@ impl Playback {
         let mut out: Vec<Time> = Vec::new();
         for p in &self.placed {
             let loops = p.length.is_infinite();
-            let length = if loops { play_length(&p.anim) } else { p.length };
+            let length = if loops { p.anim.play_ms() } else { p.length };
             match out.iter_mut().find(|time| time.animation == p.index) {
                 Some(time) if time.step == p.step => time.length_ms = time.length_ms.max(p.begin + length - time.begin_ms),
                 Some(_) => {}
@@ -382,13 +351,6 @@ impl Playback {
         }
         out
     }
-}
-
-/// How long one animation plays (ms): its duration times its repeats, twice when it plays back.
-fn play_length(a: &Animation) -> f64 {
-    let once = f64::from(a.duration_ms) * if a.auto_reverse { 2.0 } else { 1.0 };
-    let repeats = if a.repeat == u32::MAX { 1.0 } else { f64::from(a.repeat.max(1)) };
-    (once * repeats).min(MAX_LENGTH_MS)
 }
 
 /// The paragraph state `i` of `st`, added when missing.
@@ -706,6 +668,8 @@ fn emphasis(p: &Placed, e: f64, ended: bool, part: bool, made: &mut Made) {
         "fillColor" if !part => made.fill = Some(Recolor::To(p.color, e)),
         "lineColor" if !part => made.line = Some(Recolor::To(p.color, e)),
         "fontColor" => st.font = Some(Recolor::To(p.color, e)),
+        // A file can name the colour these go to.
+        "complementaryColor" | "darken" | "lighten" | "desaturate" if a.color.is_some() => object(made, Recolor::To(p.color, e)),
         "complementaryColor" => object(made, Recolor::Turn(180.0 * e)),
         "desaturate" if !part => made.wash = Some((Wash::Grey, 0.7 * e)),
         "darken" if !part => made.wash = Some((Wash::Black, 0.35 * e)),

@@ -2,9 +2,9 @@
 
 use std::sync::Arc;
 
-use kition_slide_model::{MediaItem, Shape, ShapeKind, Slide, SlideFile};
+use kition_slide_model::{MediaItem, Shape, ShapeKind, Slide, SlideFile, Transition};
 
-use crate::opc::{NS_A, NS_P, NS_R};
+use crate::opc::{NS_A, NS_P, NS_P14, NS_R};
 use crate::read::{Part, shapes::IdCtx, timing as read};
 use crate::write::{shapes::IdMap, timing as write};
 use crate::xml::{A, W};
@@ -95,6 +95,41 @@ pub fn settle_diagrams(doc: &mut SlideFile) -> bool {
     changed
 }
 
+/// Has the kept timing tree of `slide` repeat the animations at `places` as often as they say: a file
+/// can say it in parts of a time, which an animation rounds, and is left to until it is set here.
+pub fn repeat_as_said(slide: &mut Slide, places: &[usize]) {
+    let Some(kept) = &mut slide.timing else { return };
+    let Ok(tree) = crate::xml::parse(kept.xml.as_bytes()) else { return };
+    let ctx = IdCtx { map: kept.targets.iter().map(|t| (t.spid, t.shape)).collect(), ..Default::default() };
+    let said = read::said(&ctx, &tree.root, &slide.shapes, &mut |_| None);
+    let repeat_at = |at: usize| {
+        let (place, _) = said.iter().enumerate().find(|(_, said)| said.nodes.iter().any(|node| node.at == at))?;
+        places.contains(&place).then_some(slide.animations.get(place)?.repeat)
+    };
+    let mut root = tree.root.clone();
+    read::each_effect(&mut root, &mut |at, effect| {
+        if let Some(repeat) = repeat_at(at) {
+            match write::repeat_count(repeat) {
+                Some(count) => effect.set_attr("repeatCount", &count),
+                None => effect.attrs.retain(|(k, _)| k != "repeatCount"),
+            }
+        }
+    });
+    kept.xml = root.to_xml();
+}
+
+/// An effect was chosen for a transition read from a file: what the file says of its effect besides the
+/// kind and the option (a clock of eight spokes) goes; what it says of its sound stays.
+pub fn effect_chosen(transition: &mut Transition) {
+    transition.raw = transition.raw.as_ref().and_then(|raw| write::transition_without(raw, false));
+}
+
+/// A sound, or none, was chosen for a transition read from a file: what the file says of its sound
+/// (that it loops, or only stops the one playing) goes.
+pub fn sound_chosen(transition: &mut Transition) {
+    transition.raw = transition.raw.as_ref().and_then(|raw| write::transition_without(raw, true));
+}
+
 /// What the relationship of an animation's sound starts with where only the slide's own parts are
 /// written ([`settle_slide`]); the sound's number follows.
 const SOUND: &str = "sound";
@@ -111,9 +146,9 @@ pub fn settle_slide(slide: &mut Slide) -> bool {
             let ns = tree.ns_decls();
             crate::read::resolve_mc(&mut tree.root, 0);
             if let Some(element) = tree.root.child("transition") {
-                let stored = crate::read::keep_xml(element, &ns);
-                if transition.raw.as_ref() != Some(&stored) {
-                    transition.raw = Some(stored);
+                let stored = write::transition_rest(element, &ns, transition);
+                if transition.raw != stored {
+                    transition.raw = stored;
                     changed = true;
                 }
             }
@@ -125,26 +160,22 @@ pub fn settle_slide(slide: &mut Slide) -> bool {
     }
     let ids = IdMap::build(&slide.shapes);
     let mut xml = W::frag();
-    if let Some(kept) = slide.timing.as_ref().and_then(|kept| write::kept_xml(kept, &slide.animations, &slide.shapes, &ids)) {
-        xml.raw(&kept);
-    } else {
-        // A sound is a media reference of its own; here its relationship says which.
-        let sounds = slide.animations.iter().filter_map(|a| a.sound).map(|id| (id, format!("{SOUND}{}", id.0))).collect();
-        write::timing_tree(&mut xml, &slide.animations, &slide.shapes, &ids, &sounds, true);
-    }
+    // A sound is a media reference of its own; here its relationship says which.
+    let sounds = slide.animations.iter().filter_map(|a| a.sound).map(|id| (id, format!("{SOUND}{}", id.0))).collect();
+    write::timing_tree(&mut xml, &slide.animations, &slide.shapes, &ids, &sounds, slide.timing.as_ref(), true);
     let (animations, timing) = match crate::xml::parse(xml.s.as_bytes()) {
         Ok(tree) => {
             let ctx = IdCtx { map: ids.map.iter().map(|(shape, spid)| (*spid, *shape)).collect(), ..Default::default() };
             let part = Part {
                 name: String::new(),
                 rels: Default::default(),
-                ns: vec![("xmlns:a".into(), NS_A.into()), ("xmlns:r".into(), NS_R.into()), ("xmlns:p".into(), NS_P.into())],
+                ns: [("a", NS_A), ("r", NS_R), ("p", NS_P), ("p14", NS_P14)].map(|(prefix, ns)| (format!("xmlns:{prefix}"), ns.into())).into(),
             };
-            let animations = read::animations(&ctx, &tree.root, &slide.shapes, &mut |sound| {
+            let said = read::said(&ctx, &tree.root, &slide.shapes, &mut |sound| {
                 sound.attr("r:embed")?.strip_prefix(SOUND)?.parse().ok().map(kition_slide_model::MediaId)
             });
-            let timing = read::kept(&part, &ctx, &tree.root, &animations);
-            (animations, timing)
+            let timing = read::kept(&part, &ctx, &tree.root, &said, &slide.shapes);
+            (said.into_iter().map(|said| said.animation).collect(), timing)
         }
         Err(_) => (Vec::new(), None),
     };
