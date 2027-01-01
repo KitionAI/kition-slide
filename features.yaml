@@ -57,7 +57,7 @@ features:
     status: has
     commands: [drawing.describe, text.get, animation.get, table.state, file.inspect, slide.inspect, shape.inspect, command.list]
     requirements: [AX13]
-    cases: [slide.agent.observe/echo-title, slide.agent.observe/whole-deck, regressions/issue-4, regressions/issue-inspect-whole-deck, regressions/issue-text-off-slide-fix, regressions/issue-picture-alt-text]
+    cases: [slide.agent.observe/echo-title, slide.agent.observe/whole-deck, regressions/issue-4, regressions/issue-inspect-whole-deck, regressions/issue-text-off-slide-fix, regressions/issue-picture-alt-text, regressions/issue-describe-of-which-slide]
     since: "2026-11-17"
   - id: slide.agent.act
     title: An agent builds slides with the deck's placeholders
@@ -65,7 +65,7 @@ features:
     priority: P0
     status: has
     requirements: [AX13]
-    cases: [slide.agent.act/next-steps, regressions/issue-files-by-workspace-path, regressions/issue-drawing-text-body, regressions/issue-string-shape-id, regressions/issue-text-on-group-refused, regressions/issue-slide-id-reload, regressions/issue-hyperlink-explicit-shapes, regressions/issue-grouped-shapes-align, regressions/issue-animation-paint-buffer, regressions/issue-guide-footer, regressions/issue-strict-params, regressions/issue-notes-text-form, regressions/issue-described-gradient-position, regressions/issue-alt-text-kept, regressions/issue-effect-and-cell-forms]
+    cases: [slide.agent.act/next-steps, regressions/issue-files-by-workspace-path, regressions/issue-drawing-text-body, regressions/issue-string-shape-id, regressions/issue-text-on-group-refused, regressions/issue-slide-id-reload, regressions/issue-hyperlink-explicit-shapes, regressions/issue-grouped-shapes-align, regressions/issue-animation-paint-buffer, regressions/issue-guide-footer, regressions/issue-strict-params, regressions/issue-notes-text-form, regressions/issue-described-gradient-position, regressions/issue-alt-text-kept, regressions/issue-effect-and-cell-forms, regressions/issue-host-steps-refused]
     since: "2026-11-17"
   - id: slide.agent.components
     title: Compose and verify editable pages from a message and a deck style

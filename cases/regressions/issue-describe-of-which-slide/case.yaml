@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-describe-of-which-slide
+feature: slide.agent.observe
+intent: >-
+  drawing.describe without ids answers the objects of the slide the call is on, and names that slide
+  by its id: the one the run's target or a step's place names, the one a step before it made, or the
+  current one when the call names none. So does a host's through the tools. Shapes named by their ids
+  may be of several slides, and the editor's own read is as it was: neither names a slide, nor does
+  a read in Slide Master view.
+layer: gate
+source:
+  kind: issue
+  from: drawing.describe without ids read the first slide of several and did not say so (2026-12-31)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: objects_of_a_slide }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"

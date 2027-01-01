@@ -3403,13 +3403,17 @@ pub mod web {
             self.0.can_redo()
         }
 
-        /// `origin` is the KDM's commit form, the JSON array `[kind, principal, label]`.
+        /// `origin` is the KDM's commit form, the JSON array `[kind, principal, label]`. `published`:
+        /// the step is in the form `slide_commands` lists, a host's that reached the page from the
+        /// tools; left out, a host's call is the editor's own.
         #[wasm_bindgen(js_name = executeAs)]
-        pub fn execute_as(&mut self, command: &str, params: &str, origin: &str) -> Result<String, JsError> {
+        pub fn execute_as(&mut self, command: &str, params: &str, origin: &str, published: Option<bool>) -> Result<String, JsError> {
             let params = kition_kit::parse_params(params).map_err(error)?;
             let origin =
                 kition_slide_engine::Origin::decode(origin).ok_or_else(|| error(format!("origin is not [kind, principal, label]: {origin}")))?;
-            self.0.execute_as(command, params, &origin).map(|value| value.to_string()).map_err(error)
+            kition_kit::dispatch::in_page(origin.kind, published.unwrap_or(false), || self.0.execute_as(command, params, &origin))
+                .map(|value| value.to_string())
+                .map_err(error)
         }
 
         /// The slides as a file named `name`, in that name's format (`.kslide`, `.pptx`), for a

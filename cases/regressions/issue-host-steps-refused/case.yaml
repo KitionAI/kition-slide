@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-host-steps-refused
+feature: slide.agent.act
+intent: >-
+  A host's steps through the tools (origin system) are in the form slide_commands lists, as an agent's
+  are, on a closed presentation and on an open one: the guide's example runs for both, answers name
+  shapes by the same ids, and what the form refuses to an agent it refuses to a host in the same words.
+  In the page a host's own call, and a command the tools do not list, stay in the editor's form.
+layer: gate
+source:
+  kind: issue
+  from: The editor's page read a host's step through the tools as the editor's own call (2026-12-31)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: host_steps }
+  - cargo-test: { package: kition-slide, test: host_steps }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"

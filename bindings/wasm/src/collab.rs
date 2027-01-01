@@ -175,20 +175,23 @@ impl SlideDocument {
     /// undoes as that KDM state's own step. Contract 1's [`SlideDocument::execute`](kition_kit::KitDocument::execute)
     /// is this with the local person.
     pub fn execute_as(&mut self, command: &str, params: Value, origin: &Origin) -> Result<Value, String> {
-        let agent = origin.kind == kition_kit::kdm::OriginKind::Agent;
-        if agent {
+        if origin.kind == kition_kit::kdm::OriginKind::Agent {
             crate::agent::refuse_unoffered(command)?;
+        }
+        // A host's step through the tools is in the form they list, as an agent's is, on a closed
+        // presentation and on an open one; a command they do not list has the editor's form alone.
+        let listed = crate::agent::allowed(command) && kition_kit::dispatch::takes_listed_form(origin.kind);
+        if listed {
             crate::agent::refuse_replaced(command, &params).map_err(crate::params_failure)?;
             crate::agent::check_call(self, command, &params).map_err(crate::params_failure)?;
         }
         self.refuse_unknown(command, &params)?;
-        let listed = kition_kit::dispatch::takes_listed_form(origin.kind);
         if listed {
             crate::agent::names_its_slide(self, command, &params).map_err(crate::params_failure)?;
         }
         // A process that serves agents only answers as an agent reads it, also the reads Kition's
         // tools make themselves (the part `slide_inspect {target: {id}}` lists).
-        let shown = agent || crate::agent::agents_only();
+        let shown = listed || crate::agent::agents_only();
         // With `ids`, `slide.duplicate` stays at the place it was at, whichever slide is there then.
         let makes = listed && crate::agent::GOES_TO_ITS_SLIDE.contains(&command) && params.get("ids").is_none_or(Value::is_null);
         let slides = self.pres().filter(|_| makes).map(|deck| deck.slides.iter().map(|slide| slide.id).collect::<Vec<_>>());

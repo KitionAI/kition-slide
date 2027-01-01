@@ -369,6 +369,13 @@ pub(crate) fn show(session: &Session, command: &str, params: &Value, answer: Val
             };
             show_animations(st, slide, &mut answer);
         }
+        // What is read without naming shapes is of the slide the call is on: named, so the objects
+        // of one slide, or its having none, are not taken for another's.
+        "drawing.describe" if params.get("ids").is_none() => {
+            if let (Some(slide), Some(object)) = (current.and_then(|index| st.doc.slides.get(index)), answer.as_object_mut()) {
+                object.insert("slide".into(), Value::String(format!("slide:{}", slide.id.0)));
+            }
+        }
         "shape.inspect" => {
             if let Some(shape) = answer.get_mut("shape") {
                 show_listed_shape(shape);

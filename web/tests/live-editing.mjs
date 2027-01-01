@@ -119,6 +119,17 @@ try {
   const gone = await host('shape.insert', { preset: 'rect', frame: { x: 420, y: 120, width: 240, height: 120 }, text: 'Going away' })
   const other = await host('shape.insert', { preset: 'rect', frame: { x: 120, y: 330, width: 160, height: 100 }, text: 'Other' })
   const fourth = await host('shape.insert', { preset: 'rect', frame: { x: 320, y: 330, width: 160, height: 100 }, text: 'Fourth' })
+
+  // A host's step that came through the tools (`form: 'published'`) is in the form they list, as an
+  // agent's is: shapes by the ids a read gives, and a read of a slide says which. Its own are the editor's.
+  const listed = (command, params) => page.evaluate(async (step) => window.devHost.connection().ai.run([step], false, { origin: 'system', form: 'published' }), { command, params })
+  const whole = (await listed('drawing.describe', {})).completed[0].result
+  assert.deepEqual(whole, await run('drawing.describe', {}), 'a host reads the slide through the tools as an agent does')
+  assert.match(whole.slide, /^slide:\d+$/)
+  assert.equal((await host('drawing.describe', {})).slide, undefined, "the host's own read is the editor's")
+  const numbered = await listed('drawing.describe', { ids: [made.id] }).then((answer) => JSON.stringify(answer), String)
+  assert.match(numbered, /holds the number/, 'a number names no shape in the tools')
+
   const leaseScopes = await scopesFor({ command: 'shape.fill', params: { ids: [made.id], color: { rgb: '#ff0000' } } })
   assert.equal(leaseScopes.length, 1, `restyling a shape leases it alone: ${leaseScopes}`)
   const id = JSON.parse(leaseScopes[0]).id
