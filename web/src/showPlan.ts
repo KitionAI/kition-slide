@@ -14,6 +14,8 @@ export type ShowPlan = {
   /** The custom show it plays, and the names of all of them. */
   customShow: string | null
   customShows: string[]
+  /** The first and the last slide of the range it plays, counted from 1; null: every slide. */
+  range: { first: number; last: number } | null
 }
 
 /** The plan of a show of all `slides` slides, for an engine that does not tell one. */
@@ -27,6 +29,7 @@ const everySlide = (slides: number): ShowPlan => ({
   showMediaControls: true,
   customShow: null,
   customShows: [],
+  range: null,
 })
 
 export const readShowPlan = (doc: KitEngine, slides: number): Promise<ShowPlan> =>

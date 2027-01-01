@@ -1,12 +1,16 @@
 import type { KitEngine } from '@kition/base/editor'
-import { mediaType } from './motionSounds'
+import { mediaType } from './motionSounds.ts'
 import type { Clip, Cue, Playback } from './slidePlayer'
 
 /** How often a clip's volume follows its fades and its end is looked for. */
 const TICK_MS = 40
 
+/** Which clip: its slide and its shape on it. Shapes of two slides can have one number. */
+type Key = `${number}:${number}`
+
 /** A clip in the show: its element, over the place it has on its slide. */
 type Playing = {
+  key: Key
   clip: Clip
   slide: number
   element: HTMLVideoElement | HTMLAudioElement
@@ -16,6 +20,8 @@ type Playing = {
   ready: Promise<void>
   /** It was started and has not come to its end: hidden or not, it goes on from where it is. */
   started: boolean
+  /** It is to play as soon as its bytes are there, unless it is paused or stopped before. */
+  asked: boolean
 }
 
 /**
@@ -29,22 +35,24 @@ type Playing = {
  */
 export class ShowMedia {
   private readonly layer: HTMLDivElement
-  private readonly clips = new Map<number, Playing>()
-  private readonly urls = new Map<number, string>()
+  private readonly clips = new Map<Key, Playing>()
+  private readonly urls = new Map<number, Promise<string>>()
   /** The clips the browser did not let play yet. */
-  private readonly refused = new Set<number>()
+  private readonly refused = new Set<Key>()
   private readonly timer: number
   private readonly sizes: ResizeObserver
-  private closed = false
   private slide = -1
   private size: [number, number] = [1, 1]
+  private readonly doc: KitEngine
+  private readonly stage: HTMLElement
+  private readonly canvas: HTMLCanvasElement
+  private readonly options: { controls: boolean; narration: boolean; label: string }
 
-  constructor(
-    private readonly doc: KitEngine,
-    private readonly stage: HTMLElement,
-    private readonly canvas: HTMLCanvasElement,
-    private readonly options: { controls: boolean; narration: boolean; label: string },
-  ) {
+  constructor(doc: KitEngine, stage: HTMLElement, canvas: HTMLCanvasElement, options: { controls: boolean; narration: boolean; label: string }) {
+    this.doc = doc
+    this.stage = stage
+    this.canvas = canvas
+    this.options = options
     this.layer = document.createElement('div')
     this.layer.className = 'slides-show-media'
     this.layer.dataset.testid = 'slides-show-media'
@@ -59,31 +67,35 @@ export class ShowMedia {
 
   private readonly pressed = (event: Event) => {
     // A press on a clip that waits is that clip's own: its click plays it.
-    const own = (id: number) => event.target instanceof Node && this.clips.get(id)?.box.contains(event.target) === true
-    const refused = [...this.refused].filter((id) => !own(id))
-    for (const id of refused) {
-      this.refused.delete(id)
-      this.play(id)
+    const own = (key: Key) => event.target instanceof Node && this.clips.get(key)?.box.contains(event.target) === true
+    const refused = [...this.refused].filter((key) => !own(key))
+    for (const key of refused) {
+      this.refused.delete(key)
+      this.play(key)
     }
   }
 
   close() {
-    this.closed = true
     window.removeEventListener('keydown', this.pressed, true)
     window.removeEventListener('pointerdown', this.pressed, true)
     window.clearInterval(this.timer)
     this.sizes.disconnect()
-    for (const id of [...this.clips.keys()]) this.remove(id)
-    for (const url of this.urls.values()) URL.revokeObjectURL(url)
+    this.clear()
+    for (const url of this.urls.values()) void url.then((made) => URL.revokeObjectURL(made), () => undefined)
     this.urls.clear()
     this.layer.remove()
   }
 
+  /** No slide is shown any more: every clip ends, one that plays across slides too. */
+  clear() {
+    for (const key of [...this.clips.keys()]) this.remove(key)
+  }
+
   /** The slide is left: its clips end, but for one that plays across slides and is playing. */
   leave() {
-    for (const [id, playing] of this.clips) {
+    for (const [key, playing] of this.clips) {
       if (playing.clip.acrossSlides && playing.started && !playing.element.paused) playing.box.hidden = true
-      else this.remove(id)
+      else this.remove(key)
     }
   }
 
@@ -92,25 +104,26 @@ export class ShowMedia {
     this.slide = slide
     this.size = size
     for (const clip of clips) {
-      const known = this.clips.get(clip.id)
+      const key: Key = `${slide}:${clip.id}`
+      const known = this.clips.get(key)
       if (known) {
         known.box.hidden = false
         continue
       }
-      this.add(slide, clip)
-      if (clip.autoplay && (clip.video || this.options.narration)) this.play(clip.id)
+      this.add(key, slide, clip)
+      if (clip.autoplay && (clip.video || this.options.narration)) this.play(key)
     }
     this.place()
   }
 
-  /** An animation plays, pauses or stops a clip. */
+  /** An animation plays, pauses or stops a clip of the slide shown. */
   cue(cue: Cue) {
-    if (cue.play !== undefined) this.play(cue.play)
-    if (cue.pause !== undefined) this.toggle(cue.pause)
-    if (cue.stop !== undefined) this.stop(cue.stop)
+    if (cue.play !== undefined) this.play(`${this.slide}:${cue.play}`)
+    if (cue.pause !== undefined) this.toggle(`${this.slide}:${cue.pause}`)
+    if (cue.stop !== undefined) this.stop(`${this.slide}:${cue.stop}`)
   }
 
-  private add(slide: number, clip: Clip) {
+  private add(key: Key, slide: number, clip: Clip) {
     const element = document.createElement(clip.video ? 'video' : 'audio')
     element.preload = 'auto'
     if (element instanceof HTMLVideoElement) {
@@ -125,71 +138,90 @@ export class ShowMedia {
     box.title = this.options.label
     box.append(element)
     this.layer.append(box)
-    const playing: Playing = { clip, slide, element, box, started: false, ready: this.load(clip).then((url) => { element.src = url }) }
+    const playing: Playing = { key, clip, slide, element, box, started: false, asked: false, ready: this.load(clip).then((url) => { element.src = url }) }
     // A click on a clip is the clip's, not the show's; its own controls take theirs.
     box.addEventListener('click', (event) => {
       if (event.button !== 0) return
       event.stopPropagation()
-      if (!(element instanceof HTMLVideoElement && element.controls && playing.started)) this.toggle(clip.id)
+      if (!(element instanceof HTMLVideoElement && element.controls && playing.started)) this.toggle(key)
     })
     element.addEventListener('play', () => { box.dataset.state = 'playing' })
     element.addEventListener('pause', () => { if (playing.started) box.dataset.state = 'paused' })
     element.addEventListener('ended', () => this.ended(playing))
-    // A clip this browser cannot play leaves the slide's picture of it.
-    void playing.ready.catch(() => { box.dataset.state = 'failed' })
-    this.clips.set(clip.id, playing)
+    element.addEventListener('error', () => this.failed(playing))
+    void playing.ready.catch(() => this.failed(playing))
+    this.clips.set(key, playing)
   }
 
-  private async load(clip: Clip): Promise<string> {
-    const known = this.urls.get(clip.media)
+  /** The bytes of a clip's media as an element plays them, once for all the clips that have them. */
+  private load({ media, contentType }: Clip): Promise<string> {
+    const known = this.urls.get(media)
     if (known) return known
-    const bytes = await this.doc.invoke<Uint8Array>('soundData', clip.media)
-    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mediaType(bytes, clip.contentType) }))
-    if (this.closed) URL.revokeObjectURL(url)
-    else this.urls.set(clip.media, url)
-    return url
+    const made = this.doc
+      .invoke<Uint8Array>('soundData', media)
+      .then((bytes) => URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mediaType(bytes, contentType) })))
+    this.urls.set(media, made)
+    return made
   }
 
-  private remove(id: number) {
-    const playing = this.clips.get(id)
+  /** This browser cannot play the clip: the slide's picture of it is there, and nothing over it. */
+  private failed(playing: Playing) {
+    if (this.clips.get(playing.key) !== playing) return
+    playing.started = false
+    playing.asked = false
+    playing.box.dataset.state = 'failed'
+    delete playing.box.dataset.full
+  }
+
+  private remove(key: Key) {
+    const playing = this.clips.get(key)
     if (!playing) return
-    this.clips.delete(id)
-    this.refused.delete(id)
+    this.clips.delete(key)
+    this.refused.delete(key)
     playing.started = false
     playing.element.pause()
     playing.element.removeAttribute('src')
     playing.box.remove()
   }
 
-  private play(id: number) {
-    const playing = this.clips.get(id)
+  private play(key: Key) {
+    const playing = this.clips.get(key)
     if (!playing) return
+    playing.asked = true
     void playing.ready.then(() => {
-      if (this.clips.get(id) !== playing) return undefined
+      // Left, paused or stopped before its bytes were there.
+      if (this.clips.get(key) !== playing || !playing.asked) return undefined
+      playing.asked = false
       if (!playing.started) this.toStart(playing)
       playing.started = true
       this.level(playing)
       if (playing.clip.fullScreen && playing.clip.video) playing.box.dataset.full = 'true'
       return playing.element.play()
     }).catch((error: unknown) => {
-      if (!(error instanceof DOMException && error.name === 'NotAllowedError') || this.clips.get(id) !== playing) return
-      this.stop(id)
-      this.refused.add(id)
+      if (this.clips.get(key) !== playing) return
+      const why = error instanceof DOMException ? error.name : ''
+      // A pause came before it began to play.
+      if (why === 'AbortError') return
+      if (why !== 'NotAllowedError') return this.failed(playing)
+      this.stop(key)
+      this.refused.add(key)
     })
   }
 
-  private toggle(id: number) {
-    this.refused.delete(id)
-    const playing = this.clips.get(id)
-    if (playing?.started && !playing.element.paused) playing.element.pause()
-    else this.play(id)
+  private toggle(key: Key) {
+    this.refused.delete(key)
+    const playing = this.clips.get(key)
+    if (playing?.asked) playing.asked = false
+    else if (playing?.started && !playing.element.paused) playing.element.pause()
+    else this.play(key)
   }
 
-  private stop(id: number) {
-    const playing = this.clips.get(id)
-    this.refused.delete(id)
+  private stop(key: Key) {
+    const playing = this.clips.get(key)
+    this.refused.delete(key)
     if (!playing) return
     playing.started = false
+    playing.asked = false
     playing.element.pause()
     this.toStart(playing)
     playing.box.dataset.state = 'ready'
@@ -217,7 +249,7 @@ export class ShowMedia {
     delete playing.box.dataset.full
     if (!last) this.toStart(playing)
     // One that played across slides is done with once its slide is left.
-    if (playing.slide !== this.slide) this.remove(playing.clip.id)
+    if (playing.slide !== this.slide) this.remove(playing.key)
   }
 
   /** Where the clip ends, in seconds; infinite before its length is known. */

@@ -11,20 +11,28 @@ export function mediaType(bytes: Uint8Array, fallback = 'audio/mpeg'): string {
   return fallback
 }
 
+/** How many sounds play at the same time; one more takes the place of the one that began first. */
+const AT_ONCE = 6
+
 /**
- * Plays the sounds of transitions and animations, one at a time: a new one ends the one before.
- * One element plays them all: some browsers let an element play later, without a press or a key just
- * before, only once it was told to during one, and this is made by the press that starts the show.
+ * Plays the sounds of transitions and animations, over each other as a film of the slides has them.
+ * The elements that play them are made by the press that starts the show and told to play at once:
+ * some browsers let an element play later, without a press or a key just before, only after that.
  */
 export class MotionSounds {
   private readonly urls = new Map<number, Promise<string>>()
-  private readonly player = new Audio()
+  private readonly players = Array.from({ length: AT_ONCE }, () => new Audio())
+  /** When each element last began a sound, in the order of all of them. */
+  private readonly began = new Map<HTMLAudioElement, number>()
   private closed = false
-  /** Counts the sounds asked for, so that one read too late does not play over the next. */
-  private asked = 0
+  private count = 0
+  /** Counts the slides left, so that a sound of one of them read too late does not play on the next. */
+  private left = 0
+  private readonly doc: KitEngine
 
-  constructor(private readonly doc: KitEngine) {
-    void this.player.play().catch(() => undefined)
+  constructor(doc: KitEngine) {
+    this.doc = doc
+    for (const player of this.players) void player.play().catch(() => undefined)
   }
 
   private url(id: number) {
@@ -35,26 +43,49 @@ export class MotionSounds {
     return made
   }
 
+  /** Whether `player` has a sound to play to its end. */
+  private sounds(player: HTMLAudioElement) {
+    return this.began.has(player) && !player.ended && !player.error
+  }
+
   play(id: number) {
-    const turn = ++this.asked
+    const { left } = this
     void this.url(id)
       .then((url) => {
-        if (this.closed || turn !== this.asked) return undefined
-        this.player.src = url
-        return this.player.play()
+        if (this.closed || left !== this.left) return undefined
+        const since = (player: HTMLAudioElement) => this.began.get(player) ?? 0
+        const player = this.players.find((one) => !this.sounds(one)) ?? this.players.reduce((first, one) => (since(one) < since(first) ? one : first))
+        const turn = ++this.count
+        this.began.set(player, turn)
+        player.src = url
+        return player.play().catch(() => void (this.began.get(player) === turn && this.began.delete(player)))
       })
       // A browser that plays no sound yet, or a sound it cannot read: the slide moves without it.
       .catch(() => undefined)
   }
 
-  stop() {
-    this.asked += 1
-    this.player.pause()
+  /** The slide is left: its sounds play to their end, and one that has not begun does not. */
+  leave() {
+    this.left += 1
+  }
+
+  /** Lets what plays come to its end, then closes; a press or a key closes at once. */
+  finish() {
+    this.leave()
+    const done = () => {
+      for (const kind of ['pointerdown', 'keydown']) window.removeEventListener(kind, done, true)
+      this.close()
+    }
+    const ended = () => void (this.players.some((player) => this.sounds(player)) || done())
+    for (const player of this.players) for (const kind of ['ended', 'error']) player.addEventListener(kind, ended)
+    for (const kind of ['pointerdown', 'keydown']) window.addEventListener(kind, done, true)
+    ended()
   }
 
   close() {
-    this.stop()
+    if (this.closed) return
     this.closed = true
+    for (const player of this.players) player.pause()
     for (const url of this.urls.values()) void url.then((made) => URL.revokeObjectURL(made), () => undefined)
     this.urls.clear()
   }

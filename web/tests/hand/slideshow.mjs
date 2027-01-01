@@ -434,6 +434,139 @@ const list = [
       ])
     }
   }],
+  // From the current slide is from that slide, the first one too, in the custom show set up or not;
+  // All Slides takes the custom show and the range back.
+  ['show-starts', async (e) => {
+    await prepare(e, 0)
+    const ids = (await e.inspected()).slides.map((slide) => slide.id)
+    try {
+      await e.setUp([
+        { command: 'show.customShow', params: { name: 'Short', slides: [ids[4], ids[2]] } },
+        { command: 'show.setup', params: { customShow: 'Short' } },
+      ])
+      await start(e, 'Shift+F5')
+      assert.equal(await shown(e), 0, 'Shift+F5 on the first slide starts on it')
+      await press(e, 'Escape', 600)
+      await start(e)
+      assert.equal(await shown(e), 4, 'F5 on the first of the custom show')
+      await press(e, 'Escape', 600)
+
+      await e.setUp([{ command: 'show.setup', params: { customShow: null, range: { first: 3, last: 4 } } }])
+      await start(e)
+      assert.equal(await shown(e), 2, 'a range starts on its first slide')
+      await press(e, 'Escape', 600)
+      await e.kit.getByTestId('ribbon-tab-slideShow').click()
+      await e.kit.getByTestId('slides-custom-show').click()
+      const all = e.kit.getByTestId('slides-custom-show-none')
+      assert.notEqual(await all.getAttribute('aria-checked'), 'true', 'with a range it is not all the slides')
+      await all.click()
+      await e.wait(300)
+      await e.kit.getByTestId('slides-custom-show').click()
+      assert(await e.until(async () => (await all.getAttribute('aria-checked')) === 'true'), 'All Slides is')
+      await press(e, 'Escape')
+      await clickBeside(e)
+      await start(e)
+      assert.equal(await shown(e), 0, 'the show has all of them again')
+      await press(e, 'Escape', 600)
+    } finally {
+      if (await showing(e)) await press(e, 'Escape', 600)
+      await e.setUp([{ command: 'show.setup', params: { customShow: null, range: null } }, { command: 'show.customShow', params: { name: 'Short', delete: true } }])
+    }
+  }],
+  // A slide with a time of its own plays its clicks' steps by itself and goes on once both are over;
+  // without animations its objects are there as they stand.
+  ['show-by-itself', async (e) => {
+    await prepare(e, 2)
+    const ids = (await e.inspected()).slides.map((slide) => slide.id)
+    const [red] = await e.setUp([
+      { command: 'drawing.insert', params: { kind: 'shape', frame: { x: 380, y: 300, width: 200, height: 120 }, geometry: { preset: 'rect' }, fill: { color: { rgb: '#DC1414' } }, stroke: { none: true } } },
+    ])
+    const isRed = () =>
+      e.frame().evaluate(() => {
+        const canvas = document.querySelector('.slides-show-slide')
+        const [r, g, b] = canvas.getContext('2d').getImageData(Math.round(canvas.width / 2), Math.round(canvas.width * 0.375), 1, 1).data
+        return r > 180 && g < 80 && b < 80
+      })
+    try {
+      await e.setUp([
+        { command: 'animation.add', params: { ids: [red.id], effect: 'spin', start: 'onClick', duration: 400 } },
+        { command: 'animation.add', params: { ids: [red.id], effect: 'fadeOut', start: 'onClick', duration: 400 } },
+        { command: 'transition.timing', params: { ids: [ids[2]], advanceAfter: 2500 } },
+      ])
+      await clickBeside(e)
+      const began = Date.now()
+      await press(e, 'Shift+F5', 0)
+      assert(await e.until(async () => (await show(e).getAttribute('data-step').catch(() => null)) === '2', 60), 'both steps play without a click')
+      assert(Date.now() - began < 2300, 'before the slide\'s time has passed')
+      assert.equal(await shown(e), 2, 'and the slide waits for it')
+      assert(await e.until(async () => (await shown(e)) === 3, 60), 'then goes on')
+      await press(e, 'Escape', 600)
+
+      await e.setUp([{ command: 'show.setup', params: { withoutAnimation: true } }, { command: 'transition.timing', params: { ids: [ids[2]], advanceAfter: null } }])
+      await e.goto(2)
+      await clickBeside(e)
+      await start(e, 'Shift+F5')
+      assert(await e.until(() => isRed()), 'without animation an object that would go is there')
+      await press(e, 'ArrowRight')
+      assert.equal(await shown(e), 3, 'and one step leaves the slide')
+      await press(e, 'Escape', 600)
+    } finally {
+      if (await showing(e)) await press(e, 'Escape', 600)
+      await e.goto(2)
+      await e.setUp([
+        { command: 'show.setup', params: { withoutAnimation: false } },
+        { command: 'transition.timing', params: { ids: [ids[2]], advanceAfter: null } },
+        { command: 'drawing.delete', params: { ids: [red.id] } },
+      ])
+    }
+  }],
+  // On the end screen nothing of the last slide goes on: no picture is drawn and no clip plays.
+  ['show-end-is-still', async (e) => {
+    await prepare(e, 5)
+    const rate = 8000, wav = Buffer.alloc(44 + rate * 2)
+    wav.write('RIFF', 0); wav.writeUInt32LE(36 + rate * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
+    wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(rate * 2, 40)
+    const clip = (await e.ask('audio.insert', { name: 'tone.wav', data: wav.toString('base64'), frame: { x: 60, y: 300, width: 60, height: 60 } })).id
+    const [red] = await e.setUp([
+      { command: 'drawing.insert', params: { kind: 'shape', frame: { x: 380, y: 300, width: 200, height: 120 }, geometry: { preset: 'rect' }, fill: { color: { rgb: '#DC1414' } }, stroke: { none: true } } },
+    ])
+    try {
+      await e.setUp([
+        { command: 'media.options', params: { ids: [clip], autoplay: true, loop: true, acrossSlides: true } },
+        { command: 'animation.add', params: { ids: [red.id], effect: 'spin', start: 'withPrevious', duration: 300 } },
+        { command: 'animation.timing', params: { index: 0, repeat: 'untilNextClick' } },
+      ])
+      await e.frame().evaluate(() => {
+        window.__drawn = 0
+        for (const name of ['putImageData', 'drawImage']) {
+          const draw = CanvasRenderingContext2D.prototype[name]
+          CanvasRenderingContext2D.prototype[name] = function (...args) {
+            if (this.canvas.className === 'slides-show-slide') window.__drawn += 1
+            return draw.apply(this, args)
+          }
+        }
+      })
+      await clickBeside(e)
+      await start(e, 'Shift+F5')
+      const drawn = () => e.frame().evaluate(() => window.__drawn)
+      const before = await drawn()
+      assert(await e.until(async () => (await drawn()) > before + 3), 'the last slide goes on turning')
+      assert.equal(await e.kit.locator('.slides-show-clip').count(), 1, 'with its sound')
+      await press(e, 'ArrowRight', 400)
+      assert.equal(await shown(e), 'end', 'a step on is the end screen')
+      assert.equal(await e.kit.locator('.slides-show-clip').count(), 0, 'its sound is over, though it plays across slides')
+      const still = await drawn()
+      await e.wait(500)
+      assert.equal(await drawn(), still, 'and nothing is drawn')
+      await press(e, 'ArrowLeft', 400)
+      assert.equal(await shown(e), 5, 'back is the last slide again')
+      await press(e, 'Escape', 600)
+    } finally {
+      if (await showing(e)) await press(e, 'Escape', 600)
+      await e.goto(5)
+      await e.setUp([{ command: 'drawing.delete', params: { ids: [red.id] } }, { command: 'edit.select', params: { ids: [clip] } }, { command: 'edit.delete', params: {} }])
+    }
+  }],
 ]
 
 await segments('slideshow', list, (which) => open({ which }))

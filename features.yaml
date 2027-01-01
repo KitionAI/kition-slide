@@ -721,7 +721,7 @@ features:
     paths: [crates/render/render/src/playback.rs, crates/engine/engine/src/motion.rs, crates/engine/engine/src/cmd/movie.rs, web/src/showMedia.ts, web/src/motionSounds.ts, web/tests/hand/motion.mjs, crates/render/render/src/reveal.rs, crates/render/render/src/state.rs, crates/render/render/src/text_state.rs, crates/render/render/tests/effects.rs, crates/engine/engine/src/cmd/file.rs, crates/engine/engine/tests/deck_authoring/render_click.rs, crates/render/render/src/lib.rs, crates/render/render/tests/playback.rs, bindings/wasm/src/lib.rs, web/src/SlideShow.tsx, web/src/slidePlayer.ts, web/tests/hand/slideshow.mjs, crates/engine/model/src/anim.rs]
     target: "PowerPoint"
     gap: "Dissolve and Random Bars scatter in the kit's own pattern; Swivel and Bounce are close, not exact. A video that plays lies over the slide's other objects. A browser that starts sound only during a press or a key (Safari) starts a clip that plays by itself with the next one. No step clock (a click after a long pause plays the next step, not its remainder). Each frame is drawn by the engine in full, made smaller while frames come slowly, so a slide with many shapes animates at a lower frame rate."
-    cases: [slide.show.animations/steps-and-states, slide.show.animations/every-effect, slide.show.animations/words-and-letters, slide.show.animations/repeat-and-rewind, slide.show.animations/render-after-click, slide.show.animations/after-the-animation, slide.show.animations/sounds-and-media, slide.show.animations/film-sounds, regressions/issue-show-plays-animations]
+    cases: [slide.show.animations/steps-and-states, slide.show.animations/every-effect, slide.show.animations/words-and-letters, slide.show.animations/repeat-and-rewind, slide.show.animations/render-after-click, slide.show.animations/after-the-animation, slide.show.animations/sounds-and-media, slide.show.animations/film-sounds, regressions/issue-show-plays-animations, regressions/issue-show-clips-of-their-slide, regressions/issue-show-players]
     since: "2026-12-09"
   - id: slide.show.transitions
     title: "The slide show and the MP4 export play a slide's transition as it comes in, each of the 48 kinds with its options: the old and the new slide as the transition moves, cuts, turns or fades them, Morph moving what both slides have from its place on one to its place on the other, Random picking another each time; the show starts from black, Back plays the transition of the slide left the other way round, a step on while one plays ends it, and the slide's animations start once it is in"
@@ -741,7 +741,7 @@ features:
     paths: [web/src/ribbon/TransitionsTab.tsx, web/src/ribbon/AnimationsTab.tsx, web/src/ribbon/motionMenus.tsx, web/src/AnimationPane.tsx, web/src/AnimationMarks.tsx, web/src/MotionPreview.tsx, web/src/motion.ts, web/src/focus.ts, web/src/slidePlayer.ts, web/src/useSlideView.ts, web/src/SlidesPanel.tsx, crates/engine/engine/src/motion.rs, bindings/wasm/src/lib.rs, web/tests/hand/motion.mjs]
     target: "PowerPoint"
     gap: "A motion path has no points to edit on the slide. The pane's time line has no zoom of its own: it fits the longest step."
-    cases: [slide.editor.motion/by-hand, slide.editor.motion/names, slide.editor.motion/read-and-preview, regressions/issue-chosen-animation-stays]
+    cases: [slide.editor.motion/by-hand, slide.editor.motion/names, slide.editor.motion/read-and-preview, regressions/issue-chosen-animation-stays, regressions/issue-preview-sound-to-its-end]
     since: "2026-12-31"
   - id: slide.show.slideshow
     title: "Slide show from start or current slide, setup and custom shows: the show passes hidden slides, plays the range or the custom show set up, goes on by itself after a slide's time (Use Timings) and not by a click where the slide says so, starts again after its last slide where it loops, and shows slides built where it is set up without animation"
@@ -752,5 +752,5 @@ features:
     paths: [crates/engine/engine/src/cmd/review.rs, crates/engine/model/src/lib.rs, web/src/ribbon/SlideShowTab.tsx, web/src/showPlan.ts, web/src/SlideShow.tsx]
     target: "PowerPoint"
     gap: "Set Up Show and Custom Show open their parameter forms, not dialogs of their own. A show set up without narrations or for browsing plays like any other."
-    cases: [slide.show.slideshow/save-reopen, slide.show.slideshow/set-up]
+    cases: [slide.show.slideshow/save-reopen, slide.show.slideshow/set-up, regressions/issue-show-starts-and-ends]
     since: "2026-11-17"

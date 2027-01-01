@@ -56,7 +56,7 @@ export function slideKeys(slides: Slides, canvas: RefObject<KitCanvasHandle | nu
   const plain = (event: Key) => !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey
   const show = (fromStart: boolean) => {
     if (!session.doc || !session.state?.slides) return
-    view.present(fromStart ? 0 : session.state.current)
+    view.present(fromStart ? null : session.state.current)
   }
 
   /** The tool's own handling of a key (the frame's input order). */

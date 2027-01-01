@@ -348,7 +348,7 @@ function useSlidesState(host: HostConnection, t: Strings) {
       return null
     }
     if (id === 'show.fromStart' || id === 'show.fromCurrent') {
-      view.present(id === 'show.fromStart' ? 0 : current)
+      view.present(id === 'show.fromStart' ? null : current)
       return null
     }
     // The ribbon's Copy, Cut and Paste go through the system clipboard.

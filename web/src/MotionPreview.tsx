@@ -19,7 +19,8 @@ export function placeOnCanvas(area: { x0: number; y0: number; x1: number; y1: nu
  * Plays on the canvas, over the slide, what the Transitions and Animations tabs, the animation pane
  * and the slide panel ask for (`view.play`): the slide coming in from the one before it, some of its
  * animations one after another without a click, or both, with their sounds. A press, a key, an
- * edit or another slide ends it.
+ * edit or another slide ends it; a sound longer than the pictures plays on without them, to its end
+ * or the next press or key.
  */
 export function MotionPreview({ at }: { at: RasterView }) {
   const { session, view } = useSlides()
@@ -48,11 +49,15 @@ function Playing({ request, style, width }: { request: PreviewRequest; style: CS
     let closed = false
     let hold = 0
     let started = false
+    let over = false
     const end = () => !closed && endPreview(request.id)
     const sounds = new MotionSounds(doc)
     const player = new SlidePlayer(doc, () => canvas.current, Math.min(full.current, 3840), () => {
       window.clearTimeout(hold)
-      if (started && !player.moving) hold = window.setTimeout(end, HOLD_MS)
+      if (started && !player.moving) hold = window.setTimeout(() => {
+        over = true
+        end()
+      }, HOLD_MS)
     }, {
       sound: (id) => sounds.play(id),
       cue: (cue) => cue.sound !== undefined && sounds.play(cue.sound),
@@ -87,7 +92,8 @@ function Playing({ request, style, width }: { request: PreviewRequest; style: CS
       window.removeEventListener('pointerdown', end, true)
       window.removeEventListener('keydown', key, true)
       player.close()
-      sounds.close()
+      if (over) sounds.finish()
+      else sounds.close()
     }
   }, [doc, endPreview, request])
 

@@ -25,6 +25,15 @@ async function previews(e, what) {
   assert(await e.until(async () => (await id(e, 'slides-motion-preview').count()) === 0, 100), `${what}: and ends`)
 }
 
+/** Three seconds of a quiet tone, as a file. */
+function tone() {
+  const rate = 8000, samples = rate * 3, wav = Buffer.alloc(44 + samples * 2)
+  wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(samples * 2, 40)
+  for (let at = 0; at < samples; at += 1) wav.writeInt16LE(Math.round(600 * Math.sin(at / 6)), 44 + at * 2)
+  return wav
+}
+
 let boxes = null
 /** An empty second slide with a box, an oval and a star, nothing animated, nothing selected. */
 async function prepare(e) {
@@ -293,13 +302,43 @@ const list = [
     await closePane(e)
   }],
 
+  // A sound longer than the pictures of a preview plays on after them, until a press or a key.
+  ['preview-sound', async (e) => {
+    const { box } = await prepare(e)
+    await animate(e, [[box, 'fade']])
+    await e.setUp([
+      { command: 'animation.timing', params: { index: 0, duration: 200 } },
+      { command: 'animation.sound', params: { index: 0, name: 'tone.wav', data: tone().toString('base64') } },
+    ])
+    await e.frame().evaluate(() => {
+      window.__players = new Set()
+      const { play } = HTMLMediaElement.prototype
+      HTMLMediaElement.prototype.play = function (...args) {
+        if (!this.isConnected && this.src) window.__players.add(this)
+        return play.apply(this, args)
+      }
+      window.__unwatch = () => { HTMLMediaElement.prototype.play = play }
+    })
+    const heard = () => e.frame().evaluate(() => [...window.__players].filter((player) => !player.paused && !player.ended).length)
+    await openPane(e, 1)
+    await id(e, 'slides-animation-play').click()
+    const plays = await e.until(async () => (await heard()) === 1, 20, 50)
+    assert(plays || e.which === 'webkit', 'the sound plays with the preview')
+    assert(await e.until(async () => (await id(e, 'slides-motion-preview').count()) === 0, 40, 50), 'which ends by itself')
+    if (plays) {
+      await e.wait(300)
+      assert.equal(await heard(), 1, 'the sound goes on to its end')
+      await press(e, 'Escape')
+      assert.equal(await heard(), 0, 'or to a key')
+    }
+    await e.frame().evaluate(() => window.__unwatch())
+    await closePane(e)
+  }],
+
   ['show-media', async (e) => {
     const { box } = await prepare(e)
-    // Three seconds of a quiet tone, twice: one plays as the slide comes in, one on the second click.
-    const rate = 8000, samples = rate * 3, wav = Buffer.alloc(44 + samples * 2)
-    wav.write('RIFF', 0); wav.writeUInt32LE(36 + samples * 2, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22)
-    wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(samples * 2, 40)
-    for (let at = 0; at < samples; at += 1) wav.writeInt16LE(Math.round(600 * Math.sin(at / 6)), 44 + at * 2)
+    // One plays as the slide comes in, one on the second click.
+    const wav = tone()
     const clip = async (x) => (await e.ask('audio.insert', { name: 'tone.wav', data: wav.toString('base64'), frame: { x, y: 400, width: 60, height: 60 } })).id
     const first = await clip(100), second = await clip(400)
     try {

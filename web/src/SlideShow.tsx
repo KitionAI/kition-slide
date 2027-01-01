@@ -37,15 +37,16 @@ type Screen = 'black' | 'white' | null
  * them (`SlidePlayer`): first what starts before any click; each step on plays the next click's step,
  * and a step on while one plays ends it at once; back takes the last played step away; a slide gone
  * back to shows fully built. A click on a shape that triggers animations plays its next step. A slide
- * with a time of its own goes on by itself once that has passed (its clicks' steps play first), and
- * one that does not go on by a click waits for a key, the bar or its time. The sounds of transitions
+ * with a time of its own goes on by itself as a film of it does: its clicks' steps play one after
+ * another, and the next slide comes once its time has passed and they are over; one that does not go
+ * on by a click waits for a key, the bar or its time. The sounds of transitions
  * and animations play with them, and the slide's audio and video as `ShowMedia` plays them: a click
  * on one of these plays or pauses it.
  */
-export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: KitEngine; from: number; slides: number; onEnd: (last: number) => void; hint: string; options: SlideShowOptions }) {
+export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: KitEngine; from: number | null; slides: number; onEnd: (last: number) => void; hint: string; options: SlideShowOptions }) {
   const { query, run, t, facts, assets } = useSlides()
   /** The slide shown, from 0; `slides` is the end screen. */
-  const [index, setIndex] = useState(from)
+  const [index, setIndex] = useState(from ?? 0)
   const [screen, setScreen] = useState<Screen>(null)
   const [typed, setTyped] = useState('')
   const [controls, setControls] = useState(false)
@@ -141,7 +142,7 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
       if (next !== undefined) return playing.play(next)
       const transition = playing.playback?.transition
       const timed = show?.useTimings && transition?.advanceAfter != null
-      if (by === 'click' && (transition?.advanceOnClick === false || (show?.kind === 'kiosk' && timed))) return
+      if (by === 'click' && (transition?.advanceOnClick === false || (show?.kind === 'kiosk' && timed))) return playing.endRepeats()
     }
     leave()
   }, [end, leave])
@@ -195,13 +196,13 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
   // The audio and video of the slides ahead, which the engine is handed as slides are shown.
   useEffect(() => void assets?.arrive().catch(() => 0), [assets])
 
-  // What the show goes through; it starts on the first of these, or on the slide asked for.
+  // What the show goes through; it starts on the first of these, or on the slide asked for, in the show or not.
   useEffect(() => {
     let stale = false
     void readShowPlan(doc, slides).then((show) => {
       if (stale) return
       if (!latest.current.plan) {
-        const first = from === 0 ? (show.slides[0] ?? 0) : from
+        const first = from ?? show.slides[0] ?? 0
         place.current = show.slides.indexOf(first)
         setIndex(first)
       }
@@ -236,7 +237,10 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
         settled: playing.moving ? 0 : playing.since,
       })
     }, {
-      opening: () => media.current?.leave(),
+      opening: () => {
+        media.current?.leave()
+        sounds.leave()
+      },
       entered: (slide, playback) => media.current?.enter(slide, playback),
       sound: (id) => sounds.play(id),
       cue: (cue) => (cue.sound !== undefined ? sounds.play(cue.sound) : media.current?.cue(cue)),
@@ -257,17 +261,19 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     void player.current?.open(index, { from: left, back: backwards, built: backwards, still: latest.current.plan?.withoutAnimation })
   }, [doc, index, ready, slides])
 
-  // A slide with a time of its own goes on by itself: its clicks' steps, then the next slide.
+  // A slide with a time of its own goes on by itself: its clicks' steps one after another, then the
+  // next slide. A step taken back waits for the slide's time again.
   useEffect(() => {
     const playing = player.current
-    const after = playing?.playback?.transition.advanceAfter
+    const { stay = null, transition } = playing?.playback ?? {}
     if (!playing || !steps.settled || screen || menu || options.rehearse || index >= slides || playing.shown.slide !== index) return
-    if (after == null || !latest.current.plan?.useTimings) return
+    if (stay === null || !latest.current.plan?.useTimings) return
+    const next = playing.next()
+    const wait = next === undefined ? stay : playing.held ? (transition?.advanceAfter ?? 0) : 0
     const timer = window.setTimeout(() => {
-      const next = playing.next()
       if (next !== undefined) playing.play(next)
       else leave()
-    }, Math.max(0, playing.since + after - performance.now()))
+    }, Math.max(0, playing.since + wait - performance.now()))
     return () => window.clearTimeout(timer)
   }, [index, leave, menu, options.rehearse, screen, slides, steps])
 
@@ -422,9 +428,11 @@ export function SlideShow({ doc, from, slides, onEnd, hint, options }: { doc: Ki
     advance('click')
   }
 
-  // The end screen: the last slide's clips are over with it.
+  // The end screen: what the last slide played is over with it, and what played across slides too.
   useEffect(() => {
-    if (index >= slides) media.current?.leave()
+    if (index < slides) return
+    player.current?.leave()
+    media.current?.clear()
   }, [index, slides])
 
   const atEnd = index >= slides

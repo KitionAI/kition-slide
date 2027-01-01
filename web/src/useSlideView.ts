@@ -7,7 +7,8 @@ export type ViewMode = 'normal' | 'outline' | 'sorter' | 'notesPage'
 export type TaskPane = 'selection' | 'animation' | 'spelling' | 'accessibility' | 'format' | 'background' | 'designer' | 'media' | null
 /** What the canvas plays in place of the slide: the way slide `slide` comes in, then these of its animations (or all). */
 export type PreviewRequest = { id: number; at: number; slide: number; transition: boolean; animations: number[] | 'all' | null }
-export type SlideShowOptions = { from: number; reading: boolean; presenter: boolean; rehearse: boolean }
+/** A slide show under way; `from` is the slide it starts on, null its beginning (the first slide set up for it). */
+export type SlideShowOptions = { from: number | null; reading: boolean; presenter: boolean; rehearse: boolean }
 
 /** Editor-only state, as in the native UI; document changes still run in the Rust engine. */
 export function useSlideView() {
@@ -43,7 +44,7 @@ export function useSlideView() {
   const [chosen, setChosen] = useState<ChosenAnimations | null>(null)
   const [showing, setShowing] = useState<SlideShowOptions | null>(null)
   const [mediaAction, setMediaAction] = useState({ kind: 'pause', revision: 0 })
-  const present = useCallback((from: number, options: Partial<Omit<SlideShowOptions, 'from'>> = {}) => setShowing({ from, reading: false, presenter, rehearse: false, ...options }), [presenter])
+  const present = useCallback((from: number | null, options: Partial<Omit<SlideShowOptions, 'from'>> = {}) => setShowing({ from, reading: false, presenter, rehearse: false, ...options }), [presenter])
   const endShow = useCallback(() => setShowing(null), [])
   return { mode, setMode, notesOpen, setNotesOpen, ruler, setRuler, gridlines, setGridlines, guides, setGuides, grid, setGrid, gridDialog, setGridDialog, colorSets, colorsDialog, setColorsDialog, tableDialog, setTableDialog, grayscale, setGrayscale, dark, setDark, presenter, setPresenter, pane, setPane, preview, play, endPreview, autoPreview, setAutoPreview, chosen, setChosen, showing, present, endShow, mediaAction, setMediaAction }
 }

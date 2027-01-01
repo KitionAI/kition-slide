@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-preview-sound-to-its-end
+feature: slide.editor.motion
+intent: >-
+  The sound of a transition or an animation previewed on the canvas plays to its end after the
+  pictures are over and the slide is back; a press ends it.
+layer: gate
+source:
+  kind: issue
+  from: 'a review of transitions and animations, 2026-12-31'
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/motion.mjs, chromium, preview-sound]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+since: "2026-12-31"
+timeout_s: 300

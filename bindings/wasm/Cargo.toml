@@ -38,3 +38,5 @@ kition-convergence = { workspace = true }
 image = { workspace = true }
 # Reads the parts of saved packages (tests/doc_id.rs).
 zip = { workspace = true }
+# Counts the pictures of a film (tests/show_frames.rs).
+kition-slide-media = { workspace = true }

@@ -16,11 +16,11 @@ export function SlideShowTab() {
   return (
     <>
     <RibbonGroup label={t('group.start')} icon={Play}>
-      <RibbonButton icon={Play} label={t('fromBeginning')} size="large" onClick={() => view.present(0)} data-testid="slides-show-start" />
+      <RibbonButton icon={Play} label={t('fromBeginning')} size="large" onClick={() => view.present(null)} data-testid="slides-show-start" />
       <RibbonButton icon={MonitorPlay} label={t('fromCurrent')} size="large" onClick={() => view.present(session.state?.current ?? 0)} />
       <RibbonButton icon={Presentation} label={t('presenterView')} size="large" pressed={view.presenter} onClick={() => view.setPresenter(!view.presenter)} />
       <RibbonMenu icon={ListVideoIcon} label={t('customShow')} size="large" testId="slides-custom-show">
-        <MenuItem label={t('show.everySlide')} checked={!plan?.customShow} onSelect={() => void run('show.setup', { customShow: null })} testId="slides-custom-show-none" />
+        <MenuItem label={t('show.everySlide')} checked={!plan?.customShow && !plan?.range} onSelect={() => void run('show.setup', { customShow: null, range: null })} testId="slides-custom-show-none" />
         {plan?.customShows.map((name) => (
           <MenuItem key={name} label={name} checked={plan.customShow === name} onSelect={() => void run('show.setup', { customShow: name })} />
         ))}
@@ -34,7 +34,7 @@ export function SlideShowTab() {
     </RibbonGroup>
     <RibbonGroup label={t('group.rehearse')} icon={Timer}>
       <RibbonMenu icon={Timer} label={t('rehearse')} size="large" testId="slides-rehearse">
-        <MenuItem icon={Play} label={t('fromBeginning')} onSelect={() => view.present(0, { rehearse: true })} testId="slides-rehearse-start" />
+        <MenuItem icon={Play} label={t('fromBeginning')} onSelect={() => view.present(null, { rehearse: true })} testId="slides-rehearse-start" />
         <MenuItem icon={MonitorPlay} label={t('fromCurrent')} onSelect={() => view.present(session.state?.current ?? 0, { rehearse: true })} testId="slides-rehearse-current" />
       </RibbonMenu>
     </RibbonGroup>

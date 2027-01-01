@@ -41,8 +41,10 @@ export class TransitionPainter {
   private readonly textures = new Map<number, WebGLTexture>()
   /** Sources with nothing to draw: the contents of no slide. */
   private readonly empty = new Set<number>()
+  private readonly gl: WebGLRenderingContext
 
-  private constructor(private readonly gl: WebGLRenderingContext) {
+  private constructor(gl: WebGLRenderingContext) {
+    this.gl = gl
     this.canvas = gl.canvas as HTMLCanvasElement
   }
 

@@ -298,13 +298,13 @@ pub struct SlideDocument {
 }
 
 /// Which transition the kept stills are of: the deck, the slide left and the one that comes with
-/// the steps each has played, the width, and whether they are in parts.
+/// the steps each has played (`None`: without its animations), the width, and whether they are in parts.
 struct StillsOf {
     deck: Weak<SlideFile>,
     from: Option<usize>,
-    left: Vec<usize>,
+    left: Option<Vec<usize>>,
     to: usize,
-    done: Vec<usize>,
+    done: Option<Vec<usize>>,
     width: u32,
     parts: bool,
 }
@@ -840,8 +840,10 @@ impl SlideDocument {
         kition_slide_render::decoded().wrapping_sub(before)
     }
 
-    /// What a show goes through and how: `{slides, loop, kind, useTimings, withoutAnimation}`, the
-    /// slides' indices in the order they show ([`SlideFile::show_order`]).
+    /// What a show goes through and how: `{slides, loop, kind, useTimings, withoutAnimation,
+    /// withoutNarration, showMediaControls, customShow, customShows, range}`, with the slides'
+    /// indices in the order they show ([`SlideFile::show_order`]) and the range `{first, last}` by
+    /// numbers, from 1.
     pub fn show_plan(&self) -> Result<Value, String> {
         let pres = self.pres().ok_or("no slides are open")?;
         let show = &pres.show;
@@ -855,6 +857,7 @@ impl SlideDocument {
             "showMediaControls": show.show_media_controls,
             "customShow": show.custom_show.as_ref().filter(|name| pres.custom_shows.iter().any(|c| c.name == **name)),
             "customShows": pres.custom_shows.iter().map(|c| &c.name).collect::<Vec<_>>(),
+            "range": show.range.map(|(first, last)| json!({ "first": first, "last": last })),
         }))
     }
 
@@ -867,11 +870,13 @@ impl SlideDocument {
     /// The animation steps of slide `index` as the slide show plays them
     /// (`kition_slide_render::Playback`): `{size: [width, height], steps: [{trigger, length}],
     /// triggers: [{id, frame: [x, y, width, height]}], cues: [{step, at, sound | play | pause | stop}],
-    /// clips, transition: {kind, option, duration, parts, advanceOnClick, advanceAfter, sound}}`, with
-    /// `length`, `at` and `duration` in milliseconds and the size and frames in slide points. Step 0
+    /// clips, transition: {kind, option, duration, parts, advanceOnClick, advanceAfter, sound}, stay}`, with
+    /// `length`, `at`, `duration` and `stay` in milliseconds and the size and frames in slide points. Step 0
     /// plays as the slide comes up; then one step per click; then the steps a click on a trigger
     /// shape plays. A cue is a sound (its media id) or a clip (its shape's id) that a step starts,
     /// pauses or stops; `clips` are the slide's audio and video (`kition_slide_engine::motion::clips`).
+    /// A slide that goes on by itself stays for `stay` once it has come in, as in a film of it
+    /// (`kition_slide_render::Playback::stay_ms`); `null`: it waits for a click.
     /// With `only`, the steps are a preview of those animations (places in the slide's list): all of
     /// them in step 0. `transition` is the one the slide comes in with, `random` picked anew by
     /// `seed`; `parts` says that it moves the slides' contents over their backdrops
@@ -911,7 +916,10 @@ impl SlideDocument {
             "sound": own.sound.map(|id| id.0),
         });
         let clips = kition_slide_engine::motion::clips(pres, index);
-        Ok(json!({ "size": [width, height], "steps": steps, "triggers": triggers, "cues": cues, "clips": clips, "transition": transition }))
+        let stay = own.advance_after_ms.map(|after| playback.stay_ms(after));
+        Ok(
+            json!({ "size": [width, height], "steps": steps, "triggers": triggers, "cues": cues, "clips": clips, "transition": transition, "stay": stay }),
+        )
     }
 
     /// Slide `index`'s transition, animations and what can trigger them, for the editor's tabs and
@@ -938,7 +946,8 @@ impl SlideDocument {
     /// Straight RGBA8 of slide `index` at `width` pixels wide as the slide show shows it with the
     /// steps `done` played and step `playing` (if any) `time` milliseconds in: [`render_slide`]
     /// with the shapes not yet in hidden and those playing part of the way through their effects.
-    /// With `only`, the steps are [`slide_playback`](Self::slide_playback)'s preview of those animations.
+    /// With `only`, the steps are [`slide_playback`](Self::slide_playback)'s preview of those
+    /// animations; of none of them, the slide is as it stands.
     pub fn render_slide_played(
         &self,
         index: usize,
@@ -954,38 +963,40 @@ impl SlideDocument {
         let playback = played(pres, index, only);
         let moment = kition_slide_render::Moment { done, playing: playing.filter(|(_, t)| t.is_finite()) };
         // The editor's preview shows a clip at rest too; the show's player shows it while it plays.
-        let skip = if only.is_some() { Vec::new() } else { kition_slide_engine::motion::resting(&pres.slides[index]) };
-        let opts = RenderOpts { skip: &skip, ..self.show_opts(width) };
-        Ok(self.on_backdrop(&kition_slide_render::render_slide_played(pres, index, &playback, &moment, &opts)))
+        let states = match only {
+            Some([_, ..]) => playback.states(&moment),
+            _ => kition_slide_engine::motion::shown(&pres.slides[index], &playback, &moment),
+        };
+        let state = |id: kition_slide_model::ShapeId| states.get(&id).cloned().unwrap_or_default();
+        Ok(self.on_backdrop(&kition_slide_render::render_slide(pres, index, &RenderOpts { state: Some(&state), ..self.show_opts(width) })))
     }
 
-    /// Straight RGBA8 of half of slide `index` at `width` pixels wide with the steps `done` played:
+    /// Straight RGBA8 of half of slide `index` at `width` pixels wide with the steps `done` played
+    /// (`None`: without its animations):
     /// its backdrop (the background with the master's and layout's graphics), or its `content` (its
     /// own shapes) on nothing. A transition that moves the contents draws both.
-    pub fn render_slide_part(&self, index: usize, width: u32, done: &[usize], content: bool) -> Result<Vec<u8>, String> {
+    pub fn render_slide_part(&self, index: usize, width: u32, done: Option<&[usize]>, content: bool) -> Result<Vec<u8>, String> {
         let pres = self.pres().ok_or("no slides are open")?;
         if index >= pres.slides.len() {
             return Err(format!("there is no slide {}", index + 1));
         }
-        let states = self.states_after(pres, index, done);
+        let states = states_after(pres, index, done);
         let state = |id: kition_slide_model::ShapeId| states.get(&id).cloned().unwrap_or_default();
-        let skip = kition_slide_engine::motion::resting(&pres.slides[index]);
         let part = if content { kition_slide_render::SlidePart::Content } else { kition_slide_render::SlidePart::Backdrop };
-        let image =
-            kition_slide_render::render_slide_part(pres, index, part, &RenderOpts { state: Some(&state), skip: &skip, ..self.show_opts(width) });
+        let image = kition_slide_render::render_slide_part(pres, index, part, &RenderOpts { state: Some(&state), ..self.show_opts(width) });
         Ok(image.to_straight())
     }
 
     /// Straight RGBA8 at `width` pixels wide of the frame `t` (0..1) of the way through transition
     /// `kind` with `option` from slide `from` (`None`: black) to slide `to`, each with its steps
-    /// played (none of them: its animations have not begun). For Morph, whose shapes the engine
+    /// played (an empty list: its animations have not begun; `None`: without them). For Morph, whose shapes the engine
     /// moves, and where the machine's graphics cannot draw
     /// [`transition_mesh`](kition_slide_render::transition_mesh). The pictures the frames of one
     /// transition share are drawn once.
     pub fn render_transition(
         &self,
-        (from, left): (Option<usize>, &[usize]),
-        (to, done): (usize, &[usize]),
+        (from, left): (Option<usize>, Option<&[usize]>),
+        (to, done): (usize, Option<&[usize]>),
         width: u32,
         (kind, option): (&str, &str),
         t: f64,
@@ -996,12 +1007,11 @@ impl SlideDocument {
         if let Some(missing) = [Some(to), from].into_iter().flatten().find(|i| *i >= pres.slides.len()) {
             return Err(format!("there is no slide {}", missing + 1));
         }
-        let was = from.map(|from| self.states_after(pres, from, left)).unwrap_or_default();
+        let was = from.map(|from| states_after(pres, from, left)).unwrap_or_default();
         let was = |id: kition_slide_model::ShapeId| was.get(&id).cloned().unwrap_or_default();
-        let will = self.states_after(pres, to, done);
+        let will = states_after(pres, to, done);
         let will = |id: kition_slide_model::ShapeId| will.get(&id).cloned().unwrap_or_default();
-        let skip: Vec<_> = from.into_iter().chain([to]).flat_map(|at| kition_slide_engine::motion::resting(&pres.slides[at])).collect();
-        let opts = RenderOpts { skip: &skip, ..self.show_opts(width) };
+        let opts = self.show_opts(width);
         let (going, coming) = (RenderOpts { state: Some(&was), ..opts.clone() }, RenderOpts { state: Some(&will), ..opts.clone() });
         if kind == "morph"
             && let Some(from) = from
@@ -1010,7 +1020,8 @@ impl SlideDocument {
             return Ok(self.on_backdrop(&render_morph(pres, (from, &was), (to, &will), t, &opts)));
         }
         let parts = kition_slide_render::transition_moves_parts(kind, option);
-        let key = StillsOf { deck: Arc::downgrade(deck), from, left: left.to_vec(), to, done: done.to_vec(), width, parts };
+        let key =
+            StillsOf { deck: Arc::downgrade(deck), from, left: left.map(<[usize]>::to_vec), to, done: done.map(<[usize]>::to_vec), width, parts };
         let mut kept = self.stills.borrow_mut();
         if kept.as_ref().is_none_or(|(of, _)| *of != key) {
             let old = from.map(|from| render_slide(pres, from, &going));
@@ -1022,11 +1033,6 @@ impl SlideDocument {
             *kept = None;
         }
         Ok(self.on_backdrop(&frame))
-    }
-
-    /// The states slide `index`'s animations leave its shapes in with the steps `done` played.
-    fn states_after(&self, pres: &SlideFile, index: usize, done: &[usize]) -> HashMap<kition_slide_model::ShapeId, kition_slide_render::ShapeState> {
-        kition_slide_render::Playback::new(pres, index).states(&kition_slide_render::Moment { done, playing: None })
     }
 
     /// How the slide show draws a slide `width` pixels wide.
@@ -2079,6 +2085,14 @@ fn played(pres: &SlideFile, index: usize, only: Option<&[usize]>) -> kition_slid
     }
 }
 
+/// The states a show has slide `index`'s shapes in with the steps `done` of its animations played
+/// (`None`: without them).
+fn states_after(pres: &SlideFile, index: usize, done: Option<&[usize]>) -> HashMap<kition_slide_model::ShapeId, kition_slide_render::ShapeState> {
+    let playback = if done.is_some() { kition_slide_render::Playback::new(pres, index) } else { kition_slide_render::Playback::default() };
+    let moment = kition_slide_render::Moment { done: done.unwrap_or_default(), playing: None };
+    kition_slide_engine::motion::shown(&pres.slides[index], &playback, &moment)
+}
+
 /// `out` = `src` over `out`, both premultiplied.
 fn over(out: &mut [u8], src: &[u8]) {
     for (dst, src) in out.as_chunks_mut::<4>().0.iter_mut().zip(src.as_chunks::<4>().0) {
@@ -3101,6 +3115,11 @@ pub mod web {
         JsError::new(&message)
     }
 
+    /// Places in a slide's list of animations, or its steps, as JavaScript hands them.
+    fn places(list: Vec<u32>) -> Vec<usize> {
+        list.into_iter().map(|at| at as usize).collect()
+    }
+
     /// An origin in the KDM's commit form, the JSON array `[kind, principal, label]`.
     fn origin_of(origin: &str) -> Result<kition_slide_engine::Origin, JsError> {
         kition_slide_engine::Origin::decode(origin).ok_or_else(|| error(format!("origin is not [kind, principal, label]: {origin}")))
@@ -3255,7 +3274,7 @@ pub mod web {
         /// (`SlideDocument::slide_playback`).
         #[wasm_bindgen(js_name = slidePlayback)]
         pub fn slide_playback(&self, index: u32, seed: u32, only: Option<Vec<u32>>) -> Result<String, JsError> {
-            let only: Option<Vec<usize>> = only.map(|list| list.into_iter().map(|at| at as usize).collect());
+            let only = only.map(places);
             self.0.slide_playback(index as usize, seed, only.as_deref()).map(|v| v.to_string()).map_err(error)
         }
 
@@ -3279,31 +3298,32 @@ pub mod web {
             kition_slide_render::transition_mesh(&kition_slide_render::transition_layers(kind, option, t, aspect))
         }
 
-        /// RGBA8 of a slide's backdrop, or of its contents on nothing: see
-        /// `SlideDocument::render_slide_part`.
+        /// RGBA8 of a slide's backdrop, or of its contents on nothing, with the steps `done` played
+        /// (none given: without its animations): see `SlideDocument::render_slide_part`.
         #[wasm_bindgen(js_name = renderSlidePart)]
-        pub fn render_slide_part(&self, index: u32, width: u32, done: Vec<u32>, content: bool) -> Result<Vec<u8>, JsError> {
-            let done: Vec<usize> = done.into_iter().map(|d| d as usize).collect();
-            self.0.render_slide_part(index as usize, width, &done, content).map_err(error)
+        pub fn render_slide_part(&self, index: u32, width: u32, done: Option<Vec<u32>>, content: bool) -> Result<Vec<u8>, JsError> {
+            self.0.render_slide_part(index as usize, width, done.map(places).as_deref(), content).map_err(error)
         }
 
         /// RGBA8 of a transition's frame drawn by the engine, from slide `from` (-1: black) to slide
-        /// `to`, with the steps `left` and `done` played: see `SlideDocument::render_transition`.
+        /// `to`, with the steps `left` and `done` played (none given: without their animations): see
+        /// `SlideDocument::render_transition`.
         #[wasm_bindgen(js_name = renderTransition)]
         pub fn render_transition(
             &self,
             from: i32,
-            left: Vec<u32>,
+            left: Option<Vec<u32>>,
             to: u32,
-            done: Vec<u32>,
+            done: Option<Vec<u32>>,
             width: u32,
             kind: &str,
             option: &str,
             t: f64,
         ) -> Result<Vec<u8>, JsError> {
-            let steps = |list: Vec<u32>| -> Vec<usize> { list.into_iter().map(|d| d as usize).collect() };
-            let (left, done) = (steps(left), steps(done));
-            self.0.render_transition((usize::try_from(from).ok(), &left), (to as usize, &done), width, (kind, option), t).map_err(error)
+            let (left, done) = (left.map(places), done.map(places));
+            self.0
+                .render_transition((usize::try_from(from).ok(), left.as_deref()), (to as usize, done.as_deref()), width, (kind, option), t)
+                .map_err(error)
         }
 
         /// What a show of the presentation goes through and how, as JSON (`SlideDocument::show_plan`).
@@ -3331,9 +3351,8 @@ pub mod web {
             time: f64,
             only: Option<Vec<u32>>,
         ) -> Result<Vec<u8>, JsError> {
-            let steps = |list: Vec<u32>| -> Vec<usize> { list.into_iter().map(|d| d as usize).collect() };
             let playing = usize::try_from(playing).ok().map(|p| (p, time));
-            self.0.render_slide_played(index as usize, width, &steps(done), playing, only.map(steps).as_deref()).map_err(error)
+            self.0.render_slide_played(index as usize, width, &places(done), playing, only.map(places).as_deref()).map_err(error)
         }
 
         /// Straight RGBA8 of one slide as the slide show draws it, at `width` x `height` pixels,

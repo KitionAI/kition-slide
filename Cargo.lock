@@ -1738,6 +1738,7 @@ dependencies = [
  "kition-slide-engine",
  "kition-slide-fonts",
  "kition-slide-geom",
+ "kition-slide-media",
  "kition-slide-model",
  "kition-slide-render",
  "kition-slide-text",

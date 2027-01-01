@@ -25,6 +25,12 @@
 - `animation.sound` and `transition.sound` refuse a file that holds no sound.
 - A slide with an advance time shorter than its transition or its animations plays them all, in the show and in the video export, which stay on it equally long. The export left its animations and sounds out.
 - In the video export the first slide comes in from black, audio and video start once their slide is in, Pause, Stop and a second Play do what they say, and a full screen video covers the slide only while it plays.
+- A show without animation shows every object, also one that an animation takes away.
+- During a transition each slide hides and plays its own clips, also where an object on the other slide has the same number.
+- On the end screen of a show nothing goes on playing. A clip stopped or left before it was read stays silent, a full screen video that cannot be played leaves the slide in view, and two sounds at one time are both heard.
+- A click ends an animation that repeats until the next click also in its first round. One slide that is slow to draw no longer makes the following ones blurred.
+- Shift+F5 starts on the slide being edited, the first one too. All Slides in the Custom Show menu also takes back the range of Set Up Show.
+- A preview's sound plays to its end after the slide is back.
 
 ## 0.2.2026123020
 

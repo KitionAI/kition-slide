@@ -144,6 +144,16 @@ fn plain_color(ctx: &Ctx, s: &Shape) -> Option<Rgba> {
     }
 }
 
+/// The shapes of a slide that `state` shows, a group without the members it hides: the frame's
+/// shapes have ids of their own, so the states of a group's members are not looked up there.
+fn shown(shapes: &[Shape], state: &dyn Fn(ShapeId) -> ShapeState) -> Vec<Shape> {
+    let members = |s: &Shape| match &s.kind {
+        ShapeKind::Group { children, child } => Shape { kind: ShapeKind::Group { children: shown(children, state), child: *child }, ..s.clone() },
+        _ => s.clone(),
+    };
+    shapes.iter().filter(|s| !s.hidden && state(s.id).visible).map(members).collect()
+}
+
 /// The frame `t` (0..1) of the way through Morph from slide `old` to slide `new`. The state each
 /// slide's shapes are in counts: the old slide's as its animations left them, the new one's as they
 /// are before its own begin (a shape that comes in with an entrance is not there yet).
@@ -158,14 +168,11 @@ pub fn render_morph(
     let (Some(ca), Some(cb)) = (Ctx::for_slide(pres, a), Ctx::for_slide(pres, b)) else { return Image::default() };
     let t = ss(if t.is_finite() { t } else { 1.0 });
     let by = b.transition.as_ref().map_or("", |tr| tr.option.as_str());
-    let shown = |s: &Shape, state: &dyn Fn(ShapeId) -> ShapeState| state(s.id).visible && !s.hidden;
+    let (on_a, on_b) = (shown(&a.shapes, was), shown(&b.shapes, will));
     let (from_a, from_b): (HashMap<ShapeId, &Shape>, HashMap<ShapeId, &Shape>) =
-        (a.shapes.iter().map(|s| (s.id, s)).collect(), b.shapes.iter().map(|s| (s.id, s)).collect());
-    let partner: HashMap<ShapeId, ShapeId> = morph_pairs(a, b)
-        .into_iter()
-        .filter(|(ia, ib)| from_a.get(ia).is_some_and(|s| shown(s, was)) && from_b.get(ib).is_some_and(|s| shown(s, will)))
-        .map(|(ia, ib)| (ib, ia))
-        .collect();
+        (on_a.iter().map(|s| (s.id, s)).collect(), on_b.iter().map(|s| (s.id, s)).collect());
+    let partner: HashMap<ShapeId, ShapeId> =
+        morph_pairs(a, b).into_iter().filter(|(ia, ib)| from_a.contains_key(ia) && from_b.contains_key(ib)).map(|(ia, ib)| (ib, ia)).collect();
     let paired: HashSet<ShapeId> = partner.values().copied().collect();
 
     // The frame's shapes get ids of their own: the two slides' may clash.
@@ -183,11 +190,11 @@ pub fn render_morph(
         id
     };
     let faded = |state: ShapeState, by: f64| ShapeState { opacity: state.opacity * by, ..state };
-    for s in a.shapes.iter().filter(|s| !paired.contains(&s.id) && shown(s, was)) {
+    for s in on_a.iter().filter(|s| !paired.contains(&s.id)) {
         add(s.clone(), true, faded(was(s.id), 1.0 - t));
     }
     let (mut texts, mut paths) = (Vec::new(), Vec::new());
-    for sb in b.shapes.iter().filter(|s| shown(s, will)) {
+    for sb in &on_b {
         let Some(sa) = partner.get(&sb.id).and_then(|id| from_a.get(id)) else {
             add(sb.clone(), false, faded(will(sb.id), t));
             continue;

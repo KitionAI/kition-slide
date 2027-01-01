@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-show-players
+feature: slide.show.animations
+intent: >-
+  What plays a slide show: clips of two slides with one number are two clips; one stopped before it
+  was read does not start, one that cannot be played does not cover the slide, and none goes on once
+  the show is over; a click ends what repeats, in its first round too; a slow slide does not make
+  the next one blurred; sounds play over each other and not on the next slide.
+layer: gate
+source:
+  kind: issue
+  from: 'a review of transitions and animations, 2026-12-31'
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, --test, src/showPlayers.test.mjs]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 180
