@@ -245,9 +245,11 @@ fn duplicate(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// New slides and duplicates form one block after their predecessor. Keep the section in
-/// deck order too: adding a section splits its list at the chosen slide.
+/// deck order too: adding a section splits its list at the chosen slide. A slide before them that is in
+/// no section, as a pasted one is, is passed over.
 fn include_in_section(doc: &mut SlideFile, at: usize, ids: &[SlideId]) {
-    let previous = at.checked_sub(1).and_then(|i| doc.slides.get(i)).map(|slide| slide.id);
+    let before = doc.slides.get(..at).into_iter().flatten().rev();
+    let previous = before.map(|slide| slide.id).find(|id| doc.section_of(*id).is_some());
     if let Some(previous) = previous
         && let Some(section) = doc.section_of(previous).and_then(|i| doc.sections.get_mut(i))
     {

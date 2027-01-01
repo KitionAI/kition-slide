@@ -440,6 +440,25 @@ fn duplicated_slides_in_sections_follow_the_last_selected_slide() {
 }
 
 #[test]
+fn duplicated_slides_in_sections_pass_over_a_slide_in_none() {
+    let mut doc = new_deck();
+    let first = slide_at(&mut doc, 0);
+    let middle = id_of(&exec(&mut doc, "slide.new", json!({ "title": "Plan" })));
+    let last = id_of(&exec(&mut doc, "slide.new", json!({ "title": "Budget" })));
+    exec(&mut doc, "section.add", json!({ "name": "Main", "slide": first }));
+    exec(&mut doc, "section.add", json!({ "name": "Extra", "slide": middle }));
+    exec(&mut doc, "slide.last", json!({}));
+    exec(&mut doc, "edit.copy", json!({ "scope": "slides" }));
+    let pasted = exec(&mut doc, "edit.paste", json!({ "scope": "slides" }))["ids"][0].clone();
+    let copy = exec(&mut doc, "slide.duplicate", json!({ "ids": [pasted] }))["ids"][0].clone();
+    let deck = exec(&mut doc, "file.inspect", json!({}));
+    assert_eq!(deck["slides"][4]["id"], copy);
+    assert_eq!(deck["sections"][0]["slides"], json!([first]), "not at the front of the first section");
+    let extra = deck["sections"][1]["slides"].as_array().unwrap();
+    assert_eq!((&extra[0], &extra[1], extra.last()), (&middle, &last, Some(&copy)));
+}
+
+#[test]
 fn arranged_objects_survive_save_and_reopen() {
     let mut doc = new_deck();
     exec(&mut doc, "slide.new", json!({ "layout": "blank" }));
