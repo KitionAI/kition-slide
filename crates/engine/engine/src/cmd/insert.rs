@@ -205,6 +205,9 @@ fn insert_shape(s: &mut Session, p: &Value) -> Result<Value> {
         )
     })?;
     let line_like = kition_slide_geom::preset::is_line_like(preset);
+    if line_like && str_param(p, "text").is_some_and(|text| !text.is_empty()) {
+        return Err(bad("shape.insert", format!("`{preset}` is a line and is inserted without `text`: put a text box beside it")));
+    }
     let rect = frame_param(p, "shape.insert")?.unwrap_or_else(|| default_rect(s, 72.0, if line_like { 0.0 } else { 72.0 }));
     let mut geom = kition_slide_model::preset_with(info.name, &[]);
     if let Some(given) = p.get("adjust").filter(|v| !v.is_null()) {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Text goes on shapes, text boxes and table cells. A command that would put text on a connector says to use a text box beside it, and a line that has text stays a line when its end is dragged to a shape.
+
 ## 0.2.2027010100
 
 - Duplicated slides stay in deck order within their section. Removing a later section with its slides could also delete copies made before it.

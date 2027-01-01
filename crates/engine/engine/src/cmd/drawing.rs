@@ -817,7 +817,10 @@ fn apply(s: &mut Session, cmd: &str, p: &Value) -> Result<Value> {
             write_back(sh, &DrawingObject { frame: after.frame, ..before.clone() }, after).map_err(|e| fail(cmd, e))?;
             // A line glued at an end becomes a connector; its ends follow after every edit.
             if let Some((_, start, end)) = ends.iter().find(|(e, _, _)| e == id) {
-                sh.kind = ShapeKind::Connector { start: *start, end: *end };
+                // One with text stays a line, its end moved to a point; to a shape it is refused.
+                if !crate::connect::join(sh, *start, *end) && (start.is_some() || end.is_some()) {
+                    return Err(bad(cmd, crate::connect::LINE_HAS_TEXT));
+                }
             }
         }
         Ok(())
@@ -1266,6 +1269,14 @@ fn write_back(sh: &mut Shape, before: &DrawingObject, after: &DrawingObject) -> 
     if after.text != before.text
         && let Some(t) = &after.text
     {
+        if !matches!(sh.kind, ShapeKind::Shape) {
+            let hint = if matches!(sh.kind, ShapeKind::Connector { .. }) {
+                "a connector holds no text: put a text box beside it"
+            } else {
+                "only shapes and table cells hold text"
+            };
+            return Err(DrawingError::unsupported("text", hint));
+        }
         sh.text = Some(text_back(sh.text.take().unwrap_or_default(), t)?);
     }
     Ok(())

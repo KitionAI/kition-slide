@@ -950,6 +950,10 @@ impl Shape {
             None => style::PictureFill { adjust: preview_adjust.clone().unwrap_or_default(), ..style::picture_fill(*preview) },
         })
     }
+    /// Whether the object has text or can take some: a shape or a text box, and what a file has text on.
+    pub fn takes_text(&self) -> bool {
+        matches!(self.kind, ShapeKind::Shape) || self.text.is_some()
+    }
     /// Is this a line-like shape (no area)?
     pub fn is_line(&self) -> bool {
         matches!(self.kind, ShapeKind::Connector { .. }) || self.geom.preset_name().is_some_and(kition_slide_geom::preset::is_line_like)

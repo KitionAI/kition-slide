@@ -1379,7 +1379,7 @@ impl Session {
                         }
                         Ok(Value::Null)
                     }
-                    ShapeKind::Shape | ShapeKind::Connector { .. } if !sh.is_line() => {
+                    ShapeKind::Shape if !sh.is_line() => {
                         let pos = text_pos(st, &sh, p);
                         self.execute("text.edit", &json!({"id": id, "at": [pos.0, pos.1]}))?;
                         self.execute("text.selectWord", &json!({}))

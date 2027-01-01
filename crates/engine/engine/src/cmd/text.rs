@@ -67,7 +67,29 @@ pub(crate) fn body_mut<'a>(doc: &'a mut SlideFile, sel: &Selection, t: &TextSel)
         }
         return None;
     }
+    body_for(sh)
+}
+
+/// The text of `sh`, made when it has none yet; `None` for what holds no text, such as a connector or
+/// a picture, where a file has no place for one.
+fn body_for(sh: &mut kition_slide_model::Shape) -> Option<&mut TextBody> {
+    if !sh.takes_text() {
+        return None;
+    }
     Some(sh.text.get_or_insert_with(TextBody::default))
+}
+
+/// The refusal of text on shape `id`. A file keeps text only in shapes and table cells: text set on a
+/// group, picture or connector was accepted and then lost on saving.
+fn no_text(cmd: &str, id: ShapeId, kind: &ShapeKind) -> crate::EngineError {
+    let what = match kind {
+        ShapeKind::Group { .. } => "a group (set the text of a shape inside it)",
+        ShapeKind::Picture { .. } => "a picture",
+        ShapeKind::Connector { .. } => "a connector (put a text box beside it)",
+        ShapeKind::Chart(_) => "a chart",
+        _ => "an object that holds no text",
+    };
+    bad(cmd, format!("shape {id} is {what}; only shapes and table cells hold text"))
 }
 
 /// Edit the active text body and selection; refits auto-sizing text boxes afterwards.
@@ -274,8 +296,10 @@ fn edit(s: &mut Session, p: &Value) -> Result<Value> {
     let body = match (&sh.kind, cell) {
         (ShapeKind::Table(t), Some((r, c))) => t.cell(r, c).map(|x| x.text.clone()).ok_or_else(|| bad("text.edit", "no such cell"))?,
         (ShapeKind::Table(_), None) => return Err(bad("text.edit", "say which `cell` of the table")),
-        (ShapeKind::Shape | ShapeKind::Connector { .. }, _) => sh.text.clone().unwrap_or_default(),
-        _ => return Err(bad("text.edit", "this object doesn't hold text")),
+        (ShapeKind::Shape, _) => sh.text.clone().unwrap_or_default(),
+        // The words a file has on a connector can be changed and taken off.
+        (ShapeKind::Connector { .. }, _) if sh.text.as_ref().is_some_and(|t| !t.text().is_empty()) => sh.text.clone().unwrap_or_default(),
+        (kind, _) => return Err(no_text("text.edit", id, kind)),
     };
     let end = ed::end(&body);
     let all = bool_or(p, "all", false);
@@ -657,18 +681,11 @@ fn set(s: &mut Session, p: &Value) -> Result<Value> {
             (ShapeKind::Table(t), Some((r, c))) => t.cell_owner(r, c).and_then(|(r, c)| t.cell_mut(r, c)).map(|x| &mut x.text),
             (ShapeKind::Table(_), None) => None,
             (ShapeKind::Shape, _) => Some(sh.text.get_or_insert_with(TextBody::default)),
-            // A file keeps text only in shapes and table cells: text set on a group, picture or
-            // connector was accepted and then lost on saving.
-            (kind, _) => {
-                let what = match kind {
-                    ShapeKind::Group { .. } => "a group (set the text of a shape inside it)",
-                    ShapeKind::Picture { .. } => "a picture",
-                    ShapeKind::Connector { .. } => "a connector",
-                    ShapeKind::Chart(_) => "a chart",
-                    _ => "an object that holds no text",
-                };
-                return Err(bad("text.set", format!("shape {id} is {what}; only shapes and table cells hold text")));
+            (ShapeKind::Connector { .. }, _) if new.is_empty() => {
+                sh.text = None;
+                return Ok(());
             }
+            (kind, _) => return Err(no_text("text.set", id, kind)),
         };
         let Some(body) = target else { return Err(bad("text.set", "no text here (tables need `cell`)")) };
         // Words given back as they were read stay as they are, whatever their runs hold.
@@ -793,8 +810,9 @@ pub(crate) fn format_run(s: &mut Session, f: &(dyn Fn(&mut RunProps) + Send + Sy
                     kition_slide_model::chart::ChartExt::format_text(c.as_mut(), &change);
                 }
                 _ => {
-                    let body = sh.text.get_or_insert_with(TextBody::default);
-                    ed::format_all(body, f);
+                    if let Some(body) = body_for(sh) {
+                        ed::format_all(body, f);
+                    }
                 }
             }
             Ok(())
@@ -894,11 +912,12 @@ pub(crate) fn format_para(s: &mut Session, f: &(dyn Fn(&mut kition_slide_model::
                     }
                 }
                 _ => {
-                    let body = sh.text.get_or_insert_with(TextBody::default);
-                    if body.paragraphs.is_empty() {
-                        body.paragraphs.push(Default::default());
+                    if let Some(body) = body_for(sh) {
+                        if body.paragraphs.is_empty() {
+                            body.paragraphs.push(Default::default());
+                        }
+                        body.paragraphs.iter_mut().for_each(f);
                     }
-                    body.paragraphs.iter_mut().for_each(f);
                 }
             }
             Ok(())
@@ -922,7 +941,9 @@ pub(crate) fn format_body(s: &mut Session, f: &(dyn Fn(&mut kition_slide_model::
     }
     edit_shapes(s, &json!({"ids": ids}), "format", |sh| {
         members(sh, &|sh| {
-            f(sh.text.get_or_insert_with(TextBody::default));
+            if let Some(body) = body_for(sh) {
+                f(body);
+            }
             Ok(())
         })
     })?;

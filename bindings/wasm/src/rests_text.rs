@@ -336,13 +336,14 @@ impl<'a> Reads<'a> {
         }
     }
 
-    /// Whole shapes: each written, the first one's first run or paragraph resolved by a toggle.
+    /// Whole shapes: each written, the first run or paragraph of the first that takes text resolved by a toggle.
     fn whole(&mut self, ids: &[ShapeId], class: Class, toggle: bool, autofit: Option<Autofit>) {
         let fits = matches!(class, Class::Run | Class::Para | Class::Body | Class::Text);
+        let lead = ids.iter().position(|id| self.find(*id).is_some_and(Shape::takes_text)).unwrap_or(0);
         for (at, id) in ids.iter().enumerate() {
             let Some(shape) = self.find(*id) else { continue };
             self.shape(shape, class, fits, autofit, 0);
-            if toggle && at == 0 {
+            if toggle && at == lead {
                 let placeholder = (matches!(shape.kind, ShapeKind::Shape) && shape.ph.is_some()).then_some(shape);
                 self.toggle(placeholder);
             }

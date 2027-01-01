@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-connector-text
+feature: slide.text.edit
+intent: >-
+  A file has no place for text on a connector, so every command that would put text on one is refused and says to use a
+  text box, and a line that has text is not glued to a shape as a connector. Words a file has on a connector can be changed
+  and taken off. Formatting a selection with a connector or a picture in it makes no text there, and a toggle such as
+  Bullets follows the first shape that takes text. A shape's text is kept in both files.
+layer: gate
+dimension: function
+source:
+  kind: synthetic
+  from: crates/engine/engine/tests/connector_text.rs
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      test: connector_text
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

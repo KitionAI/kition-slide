@@ -385,6 +385,13 @@ impl DocState {
         self.selection.shapes.iter().filter_map(|id| self.shape(*id)).collect()
     }
 
+    /// The selected shape whose text tells how the selection is formatted: the first that takes text,
+    /// else the first.
+    pub fn text_lead(&self) -> Option<&Shape> {
+        let shapes = self.selected_shapes();
+        shapes.iter().find(|sh| sh.takes_text()).or(shapes.first()).copied()
+    }
+
     /// The one selected shape typing goes into while no text is edited: a shape that holds text
     /// (not a line, a picture, a table, a chart, a group or media).
     pub fn typing_target(&self) -> Option<ShapeId> {

@@ -205,15 +205,30 @@ pub fn connector_xfrm(p0: Point, p1: Point, vertical_first: bool) -> Xfrm {
     best.map(|b| b.1).unwrap_or(straight)
 }
 
+/// Makes a line or connector the connector from `start` to `end`. A connector holds no text, so a line
+/// that has some stays the line it is: `false`.
+pub fn join(s: &mut Shape, start: Option<kition_slide_model::Connection>, end: Option<kition_slide_model::Connection>) -> bool {
+    if matches!(s.kind, ShapeKind::Shape) {
+        if s.text.as_ref().is_some_and(|text| !text.text().is_empty()) {
+            return false;
+        }
+        s.text = None;
+    }
+    s.kind = ShapeKind::Connector { start, end };
+    true
+}
+
+/// Why a line with text is not glued ([`join`]).
+pub const LINE_HAS_TEXT: &str =
+    "the line has text, and a connector holds none: clear its text first and put a text box beside the line, or draw a new connector";
+
 /// Glue end `end` (0 = start, 1 = end) of line `id` to `to` (or unglue with `None`). Plain lines
-/// become connectors when glued.
+/// become connectors when glued, but for one that has text ([`join`]).
 pub fn set_glue(list: &mut [Shape], id: ShapeId, end: u8, to: Option<(ShapeId, u32)>) {
     let Some(s) = list.iter_mut().find(|s| s.id == id) else { return };
-    if !matches!(s.kind, ShapeKind::Connector { .. }) {
-        if to.is_none() || !matches!(s.kind, ShapeKind::Shape) {
-            return;
-        }
-        s.kind = ShapeKind::Connector { start: None, end: None };
+    let connector = matches!(s.kind, ShapeKind::Connector { .. });
+    if !connector && (to.is_none() || !matches!(s.kind, ShapeKind::Shape) || !join(s, None, None)) {
+        return;
     }
     let to = to.map(|(shape, site)| kition_slide_model::Connection::new(shape, site));
     if let ShapeKind::Connector { start, end: e } = &mut s.kind {

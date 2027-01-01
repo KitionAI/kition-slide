@@ -211,7 +211,7 @@ fn run_at_selection(s: &Session, resolved: bool) -> RunProps {
             (st.shape(t.shape).cloned().unwrap_or_default(), para, rp)
         }
         None => {
-            let Some(sh) = st.selected_shapes().first().map(|x| (*x).clone()) else { return RunProps::default() };
+            let Some(sh) = st.text_lead().cloned() else { return RunProps::default() };
             let para = sh.text.as_ref().and_then(|t| t.paragraphs.first().cloned()).unwrap_or_default();
             let rp = para.runs.first().map(|r| r.props.clone()).unwrap_or_default();
             (sh, para, rp)
@@ -237,7 +237,7 @@ fn para_at_selection(s: &Session, resolved: bool) -> ParaProps {
             (st.shape(t.shape).cloned().unwrap_or_default(), para)
         }
         None => {
-            let Some(sh) = st.selected_shapes().first().map(|x| (*x).clone()) else { return ParaProps::default() };
+            let Some(sh) = st.text_lead().cloned() else { return ParaProps::default() };
             let para = sh.text.as_ref().and_then(|t| t.paragraphs.first().cloned()).unwrap_or_default();
             (sh, para)
         }

@@ -1170,10 +1170,10 @@ fn connect(s: &mut Session, p: &Value) -> Result<Value> {
         // The glue is set here; `Session::edit` reroutes the connector from its sites, so an
         // elbow from a top or bottom site leaves vertically.
         sh.xfrm = Some(crate::tools::line_xfrm(p0, p1, 0.0));
-        sh.kind = kition_slide_model::ShapeKind::Connector {
-            start: Some(kition_slide_model::Connection::new(from, ia as u32)),
-            end: Some(kition_slide_model::Connection::new(to, ib as u32)),
-        };
+        let (start, end) = (kition_slide_model::Connection::new(from, ia as u32), kition_slide_model::Connection::new(to, ib as u32));
+        if !crate::connect::join(sh, Some(start), Some(end)) {
+            return Err(bad("shape.connect", crate::connect::LINE_HAS_TEXT));
+        }
         Ok(())
     })?;
     Ok(json!({"id": id.0, "fromSite": ia, "toSite": ib}))
