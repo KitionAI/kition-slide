@@ -106,7 +106,8 @@ fn edited_text(scope: &Scope<'_>, holds: &mut Holds) {
 }
 
 /// `edit.duplicate`: the top-level targets copied in list order with their boxes (inherited for a
-/// placeholder, which the copy no longer is: its text is fitted again).
+/// placeholder, which the copy no longer is: its text is fitted again), and the slide's animations
+/// of them, which the copies get too.
 fn duplicate(scope: &Scope<'_>, holds: &mut Holds, params: &Value) {
     let targets = scope.targets(params);
     let top: Vec<&Shape> = scope.shapes.iter().filter(|shape| targets.iter().any(|(id, _)| *id == shape.id)).collect();
@@ -130,6 +131,11 @@ fn duplicate(scope: &Scope<'_>, holds: &mut Holds, params: &Value) {
         if shape.ph.is_some() && matches!(scope.selection.target, Target::Slides) {
             scope.fit_new_text(holds);
         }
+    }
+    if !top.is_empty()
+        && let Some(slide) = scope.slide.filter(|_| matches!(scope.selection.target, Target::Slides))
+    {
+        holds.read(&format!("slide:{}", slide.id.0), &["animations"]);
     }
 }
 

@@ -253,13 +253,13 @@ pub const ROWS: &[Rest] = &[
         "part,selection",
         &[("$Table", "table,frame", "-")],
     ),
-    // edit.duplicate: targets (ids or selection); copies the TOP-LEVEL ones in list order with their frame (inherited for a placeholder, which loses its ph) offset, appended to the current slide.
-    r("edit.duplicate", r#"{"ids": ["$Rect"]}"#, "", &[("$Rect", "*", "-")]),
-    r("edit.duplicate", r#"{}"#, "part,selection", &[("$Rect", "*", "-")]),
-    r("edit.duplicate", r#"{"ids": ["$Rect", "$Oval"]}"#, "", &[("$Rect", "*", "*"), ("$Oval", "*", "*")]),
+    // edit.duplicate: targets (ids or selection); copies the TOP-LEVEL ones in list order with their frame (inherited for a placeholder, which loses its ph) offset, appended to the current slide; the slide's animations of them are copied too (animate_copies reads every animation's target).
+    r("edit.duplicate", r#"{"ids": ["$Rect"]}"#, "", &[("$Rect", "*", "-"), ("$S2", "animations", "-")]),
+    r("edit.duplicate", r#"{}"#, "part,selection", &[("$Rect", "*", "-"), ("$S2", "animations", "-")]),
+    r("edit.duplicate", r#"{"ids": ["$Rect", "$Oval"]}"#, "", &[("$Rect", "*", "*"), ("$Oval", "*", "*"), ("$S2", "animations", "-")]),
     // normalized after review: `onSlide` names the slide by its number: it is current for the call
     // (lib.rs `run_named`), so where it is matters, as the other `onSlide` rows hold.
-    pinned(r("edit.duplicate", r#"{"ids": [263], "onSlide": 2}"#, "", &[("$Rect", "*", "address"), ("$S2", "-", "*")])),
+    pinned(r("edit.duplicate", r#"{"ids": [263], "onSlide": 2}"#, "", &[("$Rect", "*", "address"), ("$S2", "animations", "*")])),
     // edit.duplicate of a placeholder: its frame from the layout placeholder; the copy (no ph) refits from the deck's default text style.
     // normalized after review: the inherited box (`xfrm_of` -> `resolve::xfrm`) finds the layout
     // placeholder by comparing placeholder kinds (`resolve::find_ph`, model resolve.rs:60).
@@ -269,7 +269,7 @@ pub const ROWS: &[Rest] = &[
         "",
         &[
             ("$Title", "*", "-"),
-            ("$S2", "layout", "-"),
+            ("$S2", "layout,animations", "-"),
             ("$Layout:Title and Content/Title 1", "placeholder,frame", "-"),
             ("$Master", "theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
