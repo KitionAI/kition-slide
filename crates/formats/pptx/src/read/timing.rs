@@ -165,7 +165,7 @@ pub(crate) fn said<'a>(ctx: &IdCtx, timing: &'a El, shapes: &[Shape], sound: &mu
             shape,
             class,
             effect: effect.to_string(),
-            option: maps::option_from_subtype(effect, sub),
+            option: maps::option_for_preset(class, effect, preset, sub),
             start,
             duration_ms: max_dur(c, 0).unwrap_or(0),
             delay_ms: delay_of(c),

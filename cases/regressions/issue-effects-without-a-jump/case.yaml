@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-effects-without-a-jump
+feature: slide.show.animations
+intent: >-
+  The second of two changes of an object's colour begins from what the first made of it, and an
+  effect that uncovers an object with a thick outline shows none of it at its start and leaves none
+  of it at its end.
+layer: gate
+source:
+  kind: issue
+  from: 'a review of transitions and animations, 2026-12-31'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      test: effects
+      filter: a_second_colour_change_starts_from_the_first
+  - cargo-test:
+      package: kition-slide-render
+      test: effects
+      filter: a_wipe_shows_nothing_at_its_start
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 300

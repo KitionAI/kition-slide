@@ -438,6 +438,18 @@ pub fn render_layout(pres: &SlideFile, master: usize, layout: Option<usize>, opt
     }
 }
 
+/// How deep groups nest at most.
+const MAX_DEPTH: usize = 32;
+
+/// How far the outline of `s`, or of what is in a group, goes past its box.
+fn outline_past(rctx: &Ctx, s: &Shape, depth: usize) -> f64 {
+    if let ShapeKind::Group { children, .. } = &s.kind {
+        return if depth > MAX_DEPTH { 0.0 } else { children.iter().map(|child| outline_past(rctx, child, depth + 1)).fold(0.0, f64::max) };
+    }
+    let line = resolve::line(rctx, s).0;
+    if line.fill.is_some_and(|fill| !fill.is_none()) { line.width.unwrap_or(0.75).max(0.0) / 2.0 } else { 0.0 }
+}
+
 /// A group's children, each with the transform from the group's parent space to the space it is
 /// drawn in. A child is drawn at the size it shows: when the group scales its
 /// child space, the child's box is scaled ([`kition_slide_geom::group_child_xfrm`]) but its line
@@ -799,7 +811,7 @@ impl Renderer {
     }
 
     fn shape(&mut self, ctx: &mut RenderContext, f: &Frame, rctx: &Ctx, s: &Shape, parent: Affine, depth: usize) {
-        if depth > 32 || (s.hidden && !f.opts.show_hidden) || f.opts.skip.contains(&s.id) {
+        if depth > MAX_DEPTH || (s.hidden && !f.opts.show_hidden) || f.opts.skip.contains(&s.id) {
             return;
         }
         // Animation states are the slide's: a layout or master shape may have a slide shape's id.
@@ -825,14 +837,18 @@ impl Renderer {
                 animated = m * x.affine().inverse();
             }
         }
-        let layered = st.opacity < 0.999 || st.clip.is_some() || st.reveal.is_some() || st.wash.is_some();
+        let layered = st.opacity < 0.999 || st.clip.is_some() || st.reveal.is_some() || !st.washes.is_empty();
         if layered {
             ctx.set_transform(m);
+            // An outline lies half outside the box: it is uncovered with the rest.
+            let past = if st.reveal.is_some() || st.clip.is_some() { outline_past(rctx, s, depth) } else { 0.0 };
+            let (w, h) = (x.width + 2.0 * past, x.height + 2.0 * past);
             let clip = match (st.reveal, st.clip) {
-                (Some(reveal), _) => Some(reveal.path(x.width, x.height)),
-                (None, Some(part)) => Some(reveal::clip_path(part, x.width, x.height)),
+                (Some(reveal), _) => Some(reveal.path(w, h)),
+                (None, Some(part)) => Some(reveal::clip_path(part, w, h)),
                 (None, None) => None,
             };
+            let clip = clip.map(|path| Affine::translate((-past, -past)) * path);
             ctx.set_fill_rule(peniko::Fill::EvenOdd);
             ctx.push_layer(clip.as_ref(), None, Some(st.opacity.clamp(0.0, 1.0) as f32), None, None);
             ctx.set_fill_rule(peniko::Fill::NonZero);
@@ -857,7 +873,7 @@ impl Renderer {
             }
             _ => self.geometry_shape(ctx, f, rctx, s, m, x.width, x.height, &st),
         }
-        if let Some((wash, by)) = st.wash {
+        for (wash, by) in st.washes.iter().copied() {
             // Over what the shape drew, and only there.
             let (mix, colour) = match wash {
                 Wash::Grey => (peniko::Mix::Saturation, peniko::Color::from_rgba8(128, 128, 128, 255)),
@@ -1777,6 +1793,18 @@ pub(crate) fn draw_layout_at(
     m: Affine,
     paras: &[(usize, ParaState)],
 ) {
+    draw_part_at(ctx, rctx, l, &l.lines, m, paras);
+}
+
+/// Draws the runs and lines of `l`, a part of a text whose own lines are `lines`, where `m` maps them.
+pub(crate) fn draw_part_at(
+    ctx: &mut RenderContext,
+    rctx: Option<&Ctx>,
+    l: &kition_slide_text::TextLayout,
+    lines: &[kition_slide_text::LineInfo],
+    m: Affine,
+    paras: &[(usize, ParaState)],
+) {
     let para = |i: usize| paras.iter().find(|(p, _)| *p == i).map(|(_, s)| *s).unwrap_or_default();
     let deco = |ctx: &mut RenderContext, d: &kition_slide_text::Deco| {
         let ps = para(d.para);
@@ -1798,7 +1826,7 @@ pub(crate) fn draw_layout_at(
     }
     let mut index = 0;
     while let Some(run) = l.runs.get(index) {
-        let end = if rctx.is_some() || run.fill.is_none() { text_gradient::group_end(l, index) } else { index + 1 };
+        let end = if rctx.is_some() || run.fill.is_none() { text_gradient::group_end_in(&l.runs, lines, index) } else { index + 1 };
         let ps = para(run.para);
         if ps.visible && ps.opacity > 0.001 {
             let m = m * Affine::translate(ps.offset);

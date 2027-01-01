@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-long-text-by-letter
+feature: slide.show.animations
+intent: >-
+  Each letter of a text that plays letter by letter keeps what it draws and not the lines of the whole
+  text, so the memory a long text takes grows with its letters and not with their square.
+layer: gate
+source:
+  kind: issue
+  from: 'a review of transitions and animations, 2026-12-31'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      filter: letters_share_their_lines
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 300

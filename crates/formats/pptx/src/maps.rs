@@ -290,8 +290,6 @@ const SUBTYPES: &[(&str, &[(&str, u32)])] = &[
     ("swivel", HV),
     ("swivelOut", HV),
     ("checkerboard", ACROSS_DOWN),
-    ("float", &[("up", 0), ("down", 4)]),
-    ("floatOut", &[("up", 0), ("down", 4)]),
     (
         "shape",
         &[("circleIn", 16), ("circleOut", 32), ("boxIn", 16), ("boxOut", 32), ("diamondIn", 16), ("diamondOut", 32), ("plusIn", 16), ("plusOut", 32)],
@@ -320,6 +318,23 @@ const ACROSS_DOWN: &[(&str, u32)] = &[("across", 10), ("down", 5)];
 const CORNERS: &[(&str, u32)] = &[("upLeft", 9), ("upRight", 3), ("downLeft", 12), ("downRight", 6)];
 const HV: &[(&str, u32)] = &[("horizontal", 10), ("vertical", 5)];
 
+/// Float In and Float Out are two presets of a file each, with no subtype: the one with the effect's own
+/// number rises into its place, or sinks out of it; the other comes from above, or rises away.
+const FLOATS: [(AnimClass, &str, &str, u32); 4] = [
+    (AnimClass::Entrance, "float", "up", 42),
+    (AnimClass::Entrance, "float", "down", 47),
+    (AnimClass::Exit, "floatOut", "down", 42),
+    (AnimClass::Exit, "floatOut", "up", 47),
+];
+
+/// The option of `effect`, read as preset `preset` of `class` with subtype `sub`.
+pub fn option_for_preset(class: AnimClass, effect: &str, preset: u32, sub: u32) -> String {
+    match FLOATS.iter().find(|f| (f.0, f.1, f.3) == (class, effect, preset)) {
+        Some(float) => float.2.to_owned(),
+        None => option_from_subtype(effect, sub),
+    }
+}
+
 pub fn option_from_subtype(effect: &str, sub: u32) -> String {
     SUBTYPES.iter().find(|(e, _)| *e == effect).and_then(|(_, m)| m.iter().find(|(_, s)| *s == sub)).map(|(o, _)| o.to_string()).unwrap_or_default()
 }
@@ -330,7 +345,8 @@ pub fn subtype_from_option(effect: &str, option: &str) -> Option<u32> {
 
 /// Our effect id for a preset (first match in [`ANIMATIONS`]).
 pub fn effect_for_preset(class: AnimClass, preset: u32) -> Option<&'static str> {
-    ANIMATIONS.iter().find(|a| a.2 == class && a.3 == preset && a.0 != "customPath").map(|a| a.0)
+    let own = ANIMATIONS.iter().find(|a| a.2 == class && a.3 == preset && a.0 != "customPath").map(|a| a.0);
+    own.or_else(|| FLOATS.iter().find(|f| (f.0, f.3) == (class, preset)).map(|f| f.1))
 }
 
 /// Effect used for presets we don't know.
@@ -354,6 +370,11 @@ pub fn preset_for(a: &kition_slide_model::Animation) -> u32 {
             "plus" => return 13,
             _ => {}
         }
+    }
+    // Without an option a Float goes up, as the gallery's first one.
+    let option = if a.option.is_empty() { "up" } else { a.option.as_str() };
+    if let Some(float) = FLOATS.iter().find(|f| (f.0, f.1, f.2) == (a.class, a.effect.as_str(), option)) {
+        return float.3;
     }
     if let Some(p) = a.preset_id {
         let consistent = match effect_for_preset(a.class, p) {

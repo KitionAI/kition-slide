@@ -132,9 +132,8 @@ fn the_editor_reads_when_each_animation_plays() {
     run(&mut s, "animation.add", json!({"effect": "fade", "ids": [oval]}));
     run(&mut s, "arrange.group", json!({"ids": [rect, oval]}));
     let read = motion::of(&doc(&s), 0).expect("a slide");
-    if let Some(animation) = read["animations"].get(0) {
-        assert_eq!(animation["frame"], json!([400.0, 100.0, 120.0, 80.0]));
-    }
+    let animation = read["animations"].get(0).expect("the animation is there in the group too");
+    assert_eq!((&animation["shape"], &animation["frame"]), (&json!(oval), &json!([400.0, 100.0, 120.0, 80.0])));
 }
 
 #[test]
@@ -154,7 +153,7 @@ fn a_file_keeps_the_sounds_and_what_comes_after() {
     let bytes = kition_slide_pptx::export(&before).expect("a file");
     let after = kition_slide_pptx::import(&bytes).expect("a deck");
     let said = |doc: &SlideFile| -> Vec<Value> {
-        let sound = |id: Option<kition_slide_model::MediaId>| id.and_then(|id| doc.media(id)).map(|item| item.data.len());
+        let sound = |id: Option<kition_slide_model::MediaId>| id.and_then(|id| doc.media(id)).map(|item| item.data.to_vec());
         let slide = &doc.slides[0];
         let animations = slide.animations.iter().map(|a| json!([a.effect, a.amount, a.after, a.after_color, a.bounce_end, a.color, sound(a.sound)]));
         animations.chain([json!(sound(slide.transition.as_ref().and_then(|own| own.sound)))]).collect()

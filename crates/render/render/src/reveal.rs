@@ -155,6 +155,11 @@ impl Reveal {
         if let Some(part) = self.rect() {
             return past_edges(part, w, h).to_path(0.1);
         }
+        // What lies past the box comes with the first of it, and goes with the last.
+        if e <= 0.0 || e >= 1.0 {
+            let all = (e > 0.0) != self.leaving;
+            return if all { past_edges([0.0, 0.0, 1.0, 1.0], w, h).to_path(0.1) } else { BezPath::new() };
+        }
         // Everything, less the pieces below where they are what goes.
         let mut out = BezPath::new();
         let all = |out: &mut BezPath| out.extend(Rect::new(-PAST, -PAST, w + PAST, h + PAST).path_elements(0.1));
@@ -252,9 +257,13 @@ impl Reveal {
     }
 }
 
-/// `part` of a `w` by `h` box, what lies at the box's edge going on past it.
+/// `part` of a `w` by `h` box, what lies at the box's edge going on past it. Nothing of the box is
+/// nothing past it either.
 fn past_edges([l, t, r, b]: [f64; 4], w: f64, h: f64) -> Rect {
     const AT: f64 = 1e-9;
+    if r - l <= AT || b - t <= AT {
+        return Rect::ZERO;
+    }
     let from = |v: f64, size: f64| if v <= AT { -PAST } else { v * size };
     let to = |v: f64, size: f64| if v >= 1.0 - AT { size + PAST } else { v * size };
     Rect::new(from(l, w), from(t, h), to(r, w), to(b, h))
@@ -379,6 +388,22 @@ mod tests {
             assert!(shown(Reveal { how, done: 1.0, leaving: false }).0 > 0.98, "{effect} {option} ends with all");
             let half = shown(Reveal { how, done: 0.5, leaving: false }).0;
             assert!((0.15..=0.85).contains(&half), "{effect} {option} half way: {half}");
+        }
+    }
+
+    /// An outline, a shadow or text past the box is there with the box, not before it nor after it.
+    #[test]
+    fn what_lies_past_the_box_comes_and_goes_with_it() {
+        let past = [(-3.0, 30.0), (103.0, 30.0), (50.0, -3.0), (50.0, 63.0), (-3.0, -3.0), (103.0, 63.0)];
+        for (effect, option) in EVERY {
+            let how = Uncover::of(effect, option, None).unwrap();
+            for (done, leaving) in [(0.0, false), (1.0, false), (0.0, true), (1.0, true)] {
+                let path = Reveal { how, done, leaving }.path(100.0, 60.0);
+                let shows = (done > 0.0) != leaving;
+                for (x, y) in past {
+                    assert_eq!(path.winding(Point::new(x, y)) % 2 != 0, shows, "{effect} {option} at {done}, leaving {leaving}: ({x}, {y})");
+                }
+            }
         }
     }
 

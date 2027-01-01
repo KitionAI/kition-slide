@@ -464,9 +464,9 @@ impl Made {
 
     /// The shape's own colours.
     fn colours(self, st: &mut ShapeState) {
-        st.fill = self.fill.or(st.fill);
-        st.line = self.line.or(st.line);
-        st.wash = self.wash.or(st.wash);
+        st.fill = Recolor::after(st.fill, self.fill);
+        st.line = Recolor::after(st.line, self.line);
+        st.washes.extend(self.wash);
     }
 }
 
@@ -583,8 +583,9 @@ fn show(p: &Placed, effect: &str, e: f64, leaving: bool, part: bool, st: &mut Pa
     match effect {
         "appear" => {}
         "fly" => st.offset += off(option) * rest,
+        // The option says where it goes, in or out: up into its place from below it, or up and away.
         "float" => {
-            st.offset.y += if option == "down" { -1.0 } else { 1.0 } * 0.1 * sh * rest;
+            st.offset.y += if (option == "down") == leaving { 1.0 } else { -1.0 } * 0.1 * sh * rest;
             st.opacity *= e;
         }
         "rise" => {

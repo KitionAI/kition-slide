@@ -441,7 +441,8 @@ fn behaviors(w: &mut W, ids: &mut Ids, e: &Eff) {
                     anim_effect(w, ids, e, dur, "fade", true);
                 }
                 "floatOut" | "sinkDown" => {
-                    anim_prop(w, ids, e, dur, "ppt_y", "#ppt_y", if a.option == "down" { "#ppt_y-.1" } else { "#ppt_y+.1" });
+                    let down = a.effect == "sinkDown" || a.option == "down";
+                    anim_prop(w, ids, e, dur, "ppt_y", "#ppt_y", if down { "#ppt_y+.1" } else { "#ppt_y-.1" });
                     anim_effect(w, ids, e, dur, "fade", true);
                 }
                 other => anim_effect(w, ids, e, dur, &filter_of(a, other), true),

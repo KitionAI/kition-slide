@@ -696,8 +696,9 @@ fn origami(right: bool, t: f64) -> Vec<Layer> {
         return v;
     }
     let size = 1.0 - 0.35 * fold;
-    let cx = 0.47 + side * 0.65 * fly;
-    let cy = 0.42 + 0.05 * fly;
+    // From where the slide lies to the bird's place, and off past the slide's edge.
+    let cx = 0.5 - 0.03 * fold + side * 0.85 * fly;
+    let cy = 0.5 - 0.08 * fold + 0.05 * fly;
     let flap = (t * 18.0).sin() * 0.08 * fold;
     let body = |p: [f64; 2]| [cx + (p[0] - 0.5) * size, cy + (p[1] - 0.5) * size];
     let shape = [
@@ -819,7 +820,8 @@ fn vortex(o: &str, t: f64, a: f64) -> Vec<Layer> {
             let mut piece = |src: Source, k: f64| {
                 let swirl = 2.0 * PI * (rnd(id + 5) - 0.5) * k;
                 let off = [dx * k * 0.8 + swirl.sin() * 0.15 * k, dy * k * 0.8 - swirl.cos().abs() * 0.12 * k];
-                let s = 0.8 - 0.5 * k;
+                // At rest a piece is its whole cell.
+                let s = 1.0 - 0.7 * k;
                 let r2 = offset(scale_rect(cell, s), off[0], off[1]);
                 let q = rot_quad(corners(r2), center(r2), rnd(id) * 360.0 * k, a);
                 v.push(Layer::quad(src, cell, q, 1.0 - k * k));
@@ -854,7 +856,7 @@ fn shred(o: &str, t: f64, a: f64) -> Vec<Layer> {
                 let jitter = [(rnd(id + 1) - 0.5) * 0.4 * k, (rnd(id + 2) - 0.5) * 0.4 * k];
                 let p3 = cam.unit(cc[0] + jitter[0], cc[1] + jitter[1]);
                 let pc = cam.p(v3(p3.x, p3.y, z));
-                let s = 0.8 * (1.0 - 0.3 * k) * cam.d / (cam.d + z).max(0.1);
+                let s = (1.0 - 0.44 * k) * cam.d / (cam.d + z).max(0.1);
                 let r2 = offset(scale_rect(cell, s), pc[0] - cc[0], pc[1] - cc[1]);
                 let l = Layer::rect(src, cell, r2, 1.0 - 0.3 * k * rnd(id + 5));
                 v.push(l);

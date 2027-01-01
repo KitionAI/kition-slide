@@ -1,0 +1,28 @@
+format: 1
+id: regressions/issue-float-directions
+feature: slide.show.animations
+intent: >-
+  Float In rises into its place or comes from above, and Float Out rises away or sinks, as the option
+  says: drawn so, written to a .pptx as the preset and the movement that do it, and read from a file
+  of another program as what it does.
+layer: gate
+source:
+  kind: issue
+  from: 'a review of transitions and animations, 2026-12-31'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      test: effects
+      filter: a_float_goes_where_its_option_says
+  - cargo-test:
+      package: kition-slide-pptx
+      test: motion_details
+      filter: a_float_goes_where_it_says
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 300

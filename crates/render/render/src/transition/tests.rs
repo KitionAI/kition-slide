@@ -74,6 +74,44 @@ fn every_transition_starts_on_the_old_slide_ends_on_the_new_and_is_neither_betwe
     }
 }
 
+/// How far two pictures are from each other, of all they could be.
+fn off(a: &Image, b: &Image) -> f64 {
+    let sum: f64 = a.pixels.iter().zip(&b.pixels).map(|(a, b)| f64::from(a.abs_diff(*b))).sum();
+    sum / (a.pixels.len() as f64 * 255.0 * 0.75)
+}
+
+/// Near its start and its end a transition is nearly the old or the new slide: what is left to do in the
+/// last hundredth of its time is no jump, backwards either.
+#[test]
+fn a_transition_is_nearly_done_at_its_end() {
+    let image = |x: u32, y: u32, of: [u8; 4]| if (x / 20 + y / 15).is_multiple_of(2) { of } else { [255 - of[0], 255 - of[1], 255 - of[2], 255] };
+    let checks = |of: [u8; 4]| Image { width: W, height: H, pixels: (0..W * H).flat_map(|i| image(i % W, i / W, of)).collect() };
+    let (old, new) = (checks(OLD), checks(NEW));
+    let clear = Image { width: W, height: H, pixels: vec![0; (W * H * 4) as usize] };
+    let parts = SlideParts { old_back: Some(old.clone()), old_content: Some(clear.clone()), new_back: new.clone(), new_content: clear };
+    let mut jumps = Vec::new();
+    for (kind, _, _, _, options) in TRANSITIONS.iter().filter(|t| !matches!(t.0, "none" | "cut" | "random")) {
+        for option in if options.is_empty() { &[""][..] } else { options } {
+            let parts = transition_moves_parts(kind, option).then(|| parts.clone());
+            let s = TransitionStills { old: Some(old.clone()), new: new.clone(), parts };
+            let (starts, ends) = (off(&s.frame(kind, option, 0.01), &old), off(&s.frame(kind, option, 0.99), &new));
+            if starts > 0.06 || ends > 0.06 {
+                jumps.push(format!("{kind} {option}: {starts:.3} from the old slide, {ends:.3} from the new"));
+            }
+            // And between them it shows the slides, not nothing.
+            let dark = |n: u32| {
+                let frame = s.frame(kind, option, f64::from(n) / 20.0);
+                frame.pixels.chunks(4).filter(|p| p[0] < 12 && p[1] < 12 && p[2] < 12).count() as f64 / f64::from(W * H)
+            };
+            let mean = (1..20).map(dark).sum::<f64>() / 19.0;
+            if mean > 0.75 {
+                jumps.push(format!("{kind} {option}: {mean:.2} of it is black on the way"));
+            }
+        }
+    }
+    assert!(jumps.is_empty(), "{}", jumps.join("\n"));
+}
+
 #[test]
 fn a_direction_is_where_things_move() {
     let s = stills();

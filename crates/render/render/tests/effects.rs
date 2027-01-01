@@ -156,6 +156,90 @@ fn a_spin_turns_the_way_its_option_says() {
 }
 
 #[test]
+fn a_float_goes_where_its_option_says() {
+    for (effect, class) in [("float", AnimClass::Entrance), ("floatOut", AnimClass::Exit)] {
+        for (option, up) in [("up", true), ("down", false), ("", true)] {
+            let p = deck(anim(class, effect, option));
+            let playback = Playback::new(&p, 0);
+            let at = |ms: f64| playback.states(&Moment { done: &[0], playing: Some((1, ms)) })[&ShapeId(1)].offset.y;
+            assert_eq!(at(700.0) < at(300.0), up, "{effect} {option}: {} then {}", at(300.0), at(700.0));
+        }
+    }
+    let p = deck(anim(AnimClass::Exit, "sinkDown", ""));
+    let sunk = Playback::new(&p, 0).states(&Moment { done: &[0], playing: Some((1, 500.0)) })[&ShapeId(1)].offset.y;
+    assert!(sunk > 0.0, "what sinks goes down: {sunk}");
+}
+
+/// The second of two changes of colour goes on from the first: at its start nothing jumps back.
+#[test]
+fn a_second_colour_change_starts_from_the_first() {
+    let to = |effect: &str, rgb: Option<(u8, u8, u8)>| Animation {
+        color: rgb.map(|(r, g, b)| Color::from(Rgba::rgb(r, g, b))),
+        ..anim(AnimClass::Emphasis, effect, "")
+    };
+    let (red, green) = (Some((220, 30, 30)), Some((30, 200, 60)));
+    for (first, second) in [
+        (to("fillColor", red), to("fillColor", green)),
+        (to("objectColor", red), to("colorPulse", green)),
+        (to("fillColor", red), to("complementaryColor", None)),
+        (to("complementaryColor", None), to("fillColor", green)),
+        (to("fontColor", red), to("fontColor", green)),
+        (to("lineColor", red), to("lineColor", green)),
+        (to("darken", None), to("lighten", None)),
+        (to("desaturate", None), to("darken", None)),
+        (to("darken", red), to("lighten", green)),
+    ] {
+        let names = format!("{} then {}", first.effect, second.effect);
+        let mut p = deck(first);
+        std::sync::Arc::make_mut(&mut p.slides[0]).animations.push(second);
+        let playback = Playback::new(&p, 0);
+        let opts = RenderOpts { scale: 0.25, ..Default::default() };
+        let draw = |done: &[usize], playing| render_slide_played(&p, 0, &playback, &Moment { done, playing }, &opts);
+        let (none, one) = (draw(&[0], None), draw(&[0, 1], None));
+        assert!(apart(&none, &one) > 20, "{names}: the first does something");
+        assert!(apart(&one, &draw(&[0, 1], Some((2, 0.0)))) < 20, "{names}: the second begins from what the first made");
+        assert!(apart(&one, &draw(&[0, 1], Some((2, 500.0)))) > 20, "{names}: and goes on from there");
+    }
+}
+
+/// An outline lies half outside the box: what uncovers the shape uncovers it with the box, not before.
+#[test]
+fn a_wipe_shows_nothing_at_its_start() {
+    const UNCOVER: [&str; 14] = [
+        "wipe",
+        "split",
+        "shape",
+        "wheel",
+        "randomBars",
+        "blinds",
+        "box",
+        "checkerboard",
+        "circle",
+        "diamond",
+        "dissolve",
+        "strips",
+        "plus",
+        "wedge",
+    ];
+    let mut early = Vec::new();
+    for (effect, _, class, _, _, options) in ANIMATIONS.iter().filter(|a| UNCOVER.contains(&a.0.trim_end_matches("Out"))) {
+        for option in if options.is_empty() { &[""][..] } else { options } {
+            let mut p = deck(anim(*class, effect, option));
+            let shape = &mut std::sync::Arc::make_mut(&mut p.slides[0]).shapes[0];
+            shape.line = Some(Line::solid(Color::from(Rgba::rgb(30, 160, 60)), 60.0));
+            // With its outline it is on whole pixels of the picture, which is a quarter of the slide.
+            shape.xfrm = Some(Xfrm::new(330.0, 150.0, 300.0, 200.0));
+            let ([before, start, _], [_, end, after]) = (drawn(&p, 0.001), drawn(&p, 999.999));
+            // No more than the first stair of the strips.
+            if apart(&before, &start) > 40 || apart(&end, &after) > 40 {
+                early.push(format!("{effect} {option}: {} at its start, {} at its end", apart(&before, &start), apart(&end, &after)));
+            }
+        }
+    }
+    assert!(early.is_empty(), "{}", early.join("\n"));
+}
+
+#[test]
 fn it_repeats_until_the_next_click_and_rewinds() {
     let spin = Animation { repeat: u32::MAX, ..anim(AnimClass::Emphasis, "spin", "") };
     let p = deck(spin.clone());
@@ -194,6 +278,54 @@ fn a_group_and_a_picture_turn_grey() {
         let (a, b, c) = (at(&before), at(&half), at(&after));
         assert!(a != b && b != c, "{effect}: {a:?} {b:?} {c:?}");
         assert_eq!(before.pixel(10, 10), after.pixel(10, 10), "{effect}: the slide around it stays");
+    }
+}
+
+/// A picture of one colour with a hole in its left half.
+fn picture(p: &mut SlideFile, rgb: [u8; 3]) -> ShapeKind {
+    let image = image::RgbaImage::from_fn(40, 40, |x, _| image::Rgba([rgb[0], rgb[1], rgb[2], if x < 20 { 0 } else { 255 }]));
+    let mut png = std::io::Cursor::new(Vec::new());
+    image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let media = p.add_media("hole.png", "image/png", png.into_inner());
+    ShapeKind::Picture { fill: kition_slide_model::style::picture_fill(media) }
+}
+
+/// Grey, darker or lighter, and more so to its end, a group and a picture alike, and not around them.
+#[test]
+fn a_group_and_a_picture_change_the_way_the_effect_says() {
+    const RGB: [u8; 3] = [220, 60, 20];
+    let place = Xfrm::new(200.0, 100.0, 400.0, 300.0);
+    for effect in ["desaturate", "darken", "lighten"] {
+        for grouped in [true, false] {
+            let child = Shape {
+                id: ShapeId(2),
+                xfrm: Some(Xfrm::new(0.0, 0.0, 100.0, 100.0)),
+                fill: Some(Fill::solid(Color::from(Rgba::rgb(RGB[0], RGB[1], RGB[2])))),
+                ..Default::default()
+            };
+            let mut p = with(Shape { id: ShapeId(1), xfrm: Some(place), ..Default::default() }, anim(AnimClass::Emphasis, effect, ""));
+            let kind =
+                if grouped { ShapeKind::Group { children: vec![child], child: Xfrm::new(0.0, 0.0, 100.0, 100.0) } } else { picture(&mut p, RGB) };
+            std::sync::Arc::make_mut(&mut p.slides[0]).shapes[0].kind = kind;
+            let [before, half, after] = drawn(&p, 500.0);
+            let name = format!("{effect} of {}", if grouped { "a group" } else { "a picture" });
+            let at = |image: &Image| image.pixel(125, 60);
+            let (a, b, c) = (at(&before), at(&half), at(&after));
+            assert!((0..3).all(|k| a[k].abs_diff(RGB[k]) < 12), "{name}: {a:?}");
+            // How colourful it is, and how light.
+            let spread = |p: [u8; 4]| i32::from(p[..3].iter().copied().max().unwrap_or(0)) - i32::from(p[..3].iter().copied().min().unwrap_or(0));
+            let light = |p: [u8; 4]| p[..3].iter().map(|v| i32::from(*v)).sum::<i32>();
+            let goes = |of: &dyn Fn([u8; 4]) -> i32, sign: i32| (of(b) - of(a)) * sign > 12 && (of(c) - of(b)) * sign > 12;
+            match effect {
+                "desaturate" => assert!(goes(&spread, -1) && (light(c) - light(a)).abs() < 150, "{name}: {a:?} {b:?} {c:?}"),
+                "darken" => assert!(goes(&light, -1), "{name}: {a:?} {b:?} {c:?}"),
+                _ => assert!(goes(&light, 1), "{name}: {a:?} {b:?} {c:?}"),
+            }
+            assert_eq!(before.pixel(10, 10), after.pixel(10, 10), "{name}: the slide around it stays");
+            if !grouped {
+                assert_eq!(before.pixel(70, 60), after.pixel(70, 60), "{name}: and what shows through its hole");
+            }
+        }
     }
 }
 

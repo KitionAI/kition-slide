@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-transitions-without-a-jump
+feature: slide.show.transitions
+intent: >-
+  Every transition with each of its options is nearly the old slide at a hundredth of its time and
+  nearly the new one at ninety-nine, and is not black for most of the way between two bright slides.
+layer: gate
+source:
+  kind: issue
+  from: 'a review of transitions and animations, 2026-12-31'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-render
+      filter: a_transition_is_nearly_done_at_its_end
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 300

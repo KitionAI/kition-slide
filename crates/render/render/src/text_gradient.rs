@@ -2,7 +2,7 @@
 //! Wrapped lines restart the frame. Prepared paths retain the same paint behavior.
 
 use kition_slide_model::style::{ColorBase, Gradient};
-use kition_slide_text::{GlyphRun, TextLayout};
+use kition_slide_text::{GlyphRun, LineInfo, TextLayout};
 use kurbo::{Affine, BezPath, Rect, Shape as _};
 use vello_cpu::{RenderContext, peniko};
 
@@ -10,16 +10,20 @@ use crate::{color, paint, text_effects};
 
 /// Font fallback must not restart a structured fill. Keep distinct fills and lines separate.
 pub(super) fn group_end(layout: &TextLayout, start: usize) -> usize {
-    let Some(first) = layout.runs.get(start) else { return start };
+    group_end_in(&layout.runs, &layout.lines, start)
+}
+
+/// [`group_end`] of `runs` in a text of `lines`.
+pub(super) fn group_end_in(runs: &[GlyphRun], lines: &[LineInfo], start: usize) -> usize {
+    let Some(first) = runs.get(start) else { return start };
     if first.gradient.is_none() && first.fill.is_none() {
         return start + 1;
     }
-    let index = layout.lines.partition_point(|line| (line.para, line.end) <= (first.para, first.chars.0));
-    let Some(line) = layout.lines.get(index).filter(|line| line.para == first.para && line.start <= first.chars.0) else { return start + 1 };
+    let index = lines.partition_point(|line| (line.para, line.end) <= (first.para, first.chars.0));
+    let Some(line) = lines.get(index).filter(|line| line.para == first.para && line.start <= first.chars.0) else { return start + 1 };
     start
         + 1
-        + layout
-            .runs
+        + runs
             .get(start + 1..)
             .unwrap_or_default()
             .iter()

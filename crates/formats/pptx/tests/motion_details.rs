@@ -412,3 +412,62 @@ fn after_previous_waits_for_the_way_back() {
     run(&mut s, "animation.timing", json!({ "index": 0, "repeat": 1 }));
     assert_eq!(waits(&s), [0, 100 + 1000 + 3 * 100]);
 }
+
+/// Float In and Float Out are two presets each: one rises into its place or sinks out of it, the other
+/// comes from above or rises away. Each is written, and read, as what the object does.
+#[test]
+fn a_float_goes_where_it_says() {
+    for (effect_id, option, class, preset, far) in [
+        ("float", "up", "entr", 42, "#ppt_y+.1"),
+        ("float", "down", "entr", 47, "#ppt_y-.1"),
+        ("floatOut", "down", "exit", 42, "#ppt_y+.1"),
+        ("floatOut", "up", "exit", 47, "#ppt_y-.1"),
+    ] {
+        let says = |xml: &str| {
+            let (preset, place) = (format!(r#"presetID="{preset}" presetClass="{class}""#), format!(r#"<p:strVal val="{far}"/>"#));
+            assert!(xml.contains(&preset) && xml.contains(&place), "{effect_id} {option}: {xml}");
+        };
+        let (mut s, ids) = boxes(1);
+        run(&mut s, "animation.add", json!({ "ids": [ids[0]], "effect": effect_id, "option": option }));
+        let bytes = save(&s);
+        says(&text(&bytes, SLIDE));
+        let mut again = open(&bytes);
+        assert_eq!(animations(&mut again), animations(&mut s), "{effect_id} {option}");
+
+        // And from a file of another program, before and after a change of it.
+        let (s, ids) = boxes(1);
+        let id = &ids[0];
+        let target = format!(r#"<p:tgtEl><p:spTgt spid="{id}"/></p:tgtEl>"#);
+        let (from, to) = if class == "entr" { (far, "#ppt_y") } else { ("ppt_y", far) };
+        let does = format!(
+            r#"<p:set><p:cBhvr><p:cTn id="20" dur="1" fill="hold"/>{target}<p:attrNameLst><p:attrName>style.visibility</p:attrName></p:attrNameLst></p:cBhvr><p:to><p:strVal val="{}"/></p:to></p:set><p:animEffect transition="{}" filter="fade"><p:cBhvr><p:cTn id="21" dur="1000"/>{target}</p:cBhvr></p:animEffect><p:anim calcmode="lin" valueType="num"><p:cBhvr><p:cTn id="22" dur="1000" fill="hold"/>{target}<p:attrNameLst><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr><p:tavLst><p:tav tm="0"><p:val><p:strVal val="{from}"/></p:val></p:tav><p:tav tm="100000"><p:val><p:strVal val="{to}"/></p:val></p:tav></p:tavLst></p:anim>"#,
+            if class == "entr" { "visible" } else { "hidden" },
+            if class == "entr" { "in" } else { "out" },
+        );
+        let click = effect(10, &format!(r#"presetID="{preset}" presetClass="{class}" presetSubtype="0""#), "clickEffect", &does);
+        let mut s = open(&with_motion(&save(&s), &timing(&[click], "")));
+        let read = animations(&mut s);
+        assert_eq!((read[0]["effect"].as_str(), read[0]["option"].as_str()), (Some(effect_id), Some(option)), "{read:?}");
+        run(&mut s, "animation.timing", json!({ "index": 0, "duration": 600 }));
+        says(&text(&save(&s), SLIDE));
+    }
+}
+
+/// A motion path in a file is its line: each direction of each of them goes where it went.
+#[test]
+fn every_path_goes_the_same_way_in_the_file() {
+    let (mut s, ids) = boxes(1);
+    let mut wanted = Vec::new();
+    for (effect, _, class, _, _, options) in kition_slide_model::anim::ANIMATIONS {
+        for option in options.iter().filter(|_| *class == kition_slide_model::anim::AnimClass::Path) {
+            run(&mut s, "animation.add", json!({ "ids": [ids[0]], "effect": effect, "option": option }));
+            wanted.push(format!("{effect} {option}"));
+        }
+    }
+    let paths = |s: &Session| -> Vec<String> { s.doc().unwrap().doc.slides[0].animations.iter().map(|a| a.path.clone().unwrap()).collect() };
+    let before = paths(&s);
+    assert!(before.len() > 8 && before.len() == wanted.len(), "{wanted:?}");
+    let different: std::collections::HashSet<_> = before.iter().collect();
+    assert_eq!(different.len(), before.len(), "each goes its own way");
+    assert_eq!(paths(&open(&save(&s))), before, "{wanted:?}");
+}
