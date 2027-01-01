@@ -690,18 +690,25 @@ fn delete(s: &mut Session, p: &Value) -> Result<Value> {
         return ok();
     }
     s.edit(|doc, sel| {
-        let shapes = crate::shapes_mut(doc, sel).ok_or_else(|| bad("edit.delete", "no slide"))?;
-        let n = remove_shapes(shapes, &ids);
-        // Animations of deleted shapes go too.
-        if sel.target == crate::Target::Slides
-            && let Some(sl) = doc.slides.get_mut(sel.slide)
-        {
-            Arc::make_mut(sl).animations.retain(|a| !ids.contains(&a.shape));
-        }
-        sel.shapes.retain(|i| !ids.contains(i));
+        let n = remove_from_slide(doc, sel, &ids)?;
         sel.text = None;
         Ok(json!({"deleted": n}))
     })
+}
+
+/// Takes the shapes `ids` off the slide (or master, or layout) being edited, with their animations,
+/// and out of the selection. Answers how many shapes went.
+pub(crate) fn remove_from_slide(doc: &mut kition_slide_model::SlideFile, sel: &mut crate::Selection, ids: &[ShapeId]) -> Result<usize> {
+    let shapes = crate::shapes_mut(doc, sel).ok_or_else(|| bad("edit.delete", "no slide"))?;
+    let n = remove_shapes(shapes, ids);
+    // Animations of deleted shapes go too.
+    if sel.target == crate::Target::Slides
+        && let Some(sl) = doc.slides.get_mut(sel.slide)
+    {
+        Arc::make_mut(sl).animations.retain(|a| !ids.contains(&a.shape));
+    }
+    sel.shapes.retain(|i| !ids.contains(i));
+    Ok(n)
 }
 
 /// Remove shapes by id anywhere in the tree; empty groups go too.

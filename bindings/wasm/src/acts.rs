@@ -399,7 +399,7 @@ pub fn places(id: &str) -> &'static [&'static str] {
         "slide.new" => &["at"],
         "section.move" => &["to"],
         "view.slideMaster" => &["master"],
-        "drawing.erase" => &["path", "y"],
+        "drawing.erase" => &["path", "x", "y"],
         "animation.set" | "animation.timing" | "animation.options" | "animation.remove" => &["index", "indices"],
         "animation.sound" => &["index", "indices", "data", "path"],
         "transition.sound" => &["data", "path"],

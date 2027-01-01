@@ -110,7 +110,7 @@ pub fn describe(id: &str) -> &'static str {
         "section.removeAll" => "Removes every section; the slides stay.",
         "section.move" => "Moves section `id` with its slides to section position `to` (from 1).",
         "slide.fromOutline" => {
-            "Adds slides from an outline `text`, a plain string: each top-level line becomes a slide title and the lines under it, indented by a tab, its bullets."
+            "Adds slides from an outline `text`, a plain string: each top-level line becomes a slide title and the lines under it, indented by a tab, its bullets. They go after the current slide (the run's `target`), in the outline's order, at the end when that is the last one."
         }
         "shape.insert" => {
             "Inserts a preset shape (rect, roundRect, ellipse, rightArrow, star5, …; see `shape.presets`) on the current slide at `frame` {x, y, width, height} in points, with optional text and the preset's `adjust` values (as `geometry.adjust` reads them), selects it and answers its id."
@@ -220,7 +220,7 @@ pub fn describe(id: &str) -> &'static str {
         "drawing.ungroup" => "Ungroups the groups in `ids` into their members.",
         "drawing.chart" => "Changes the charts in `ids`: their kind, title, legend, data labels, text (size, colour, font, weight), axes or data.",
         "drawing.ink" => "Draws ink strokes (pen, pencil or highlighter) through `points` on the current slide.",
-        "drawing.erase" => "Deletes the ink strokes a path, or a circle at `x`, `y`, touches.",
+        "drawing.erase" => "Deletes the ink strokes a path, or a circle at `x`, `y`, touches, and an ink layer with its last stroke.",
         "ink.pen" => "Selects the pen ink tool in the editor with a color and width; answers the tool state.",
         "ink.pencil" => "Selects the pencil ink tool in the editor; answers the tool state.",
         "ink.highlighter" => "Selects the highlighter ink tool in the editor; answers the tool state.",

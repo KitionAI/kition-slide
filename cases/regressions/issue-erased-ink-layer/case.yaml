@@ -1,0 +1,27 @@
+format: 1
+id: regressions/issue-erased-ink-layer
+feature: slide.drawing.objects
+intent: >-
+  Erasing the last stroke of an ink layer deletes the layer, in the same undo step; it stayed as
+  an object that shows nothing. drawing.erase lists `path`, `x`, `y` and `radius`, each optional,
+  so the circle about a point can be called; `x` was missing from its parameters.
+layer: gate
+source:
+  kind: synthetic
+  from: "agents' calls of the published kit, compared with the files they wrote"
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-engine
+      filter: an_ink_layer_goes_with_its_last_stroke
+  - cargo-test:
+      package: kition-slide-kit
+      test: unknown_params
+      filter: the_eraser_takes_a_point_as_it_says
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2027-01-01"
+timeout_s: 120

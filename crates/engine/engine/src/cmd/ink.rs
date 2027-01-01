@@ -28,7 +28,15 @@ pub fn specs() -> Vec<CommandSpec> {
             has_slide,
             add
         ),
-        cmd!("drawing.erase", "Erase Ink", [], None, "{path: [[x, y], …] | x, y, radius?} (deletes the strokes the path touches)", has_slide, erase),
+        cmd!(
+            "drawing.erase",
+            "Erase Ink",
+            [],
+            None,
+            "{path?: [[x, y], …], x?: number, y?: number, radius?: number} (slide points; deletes the strokes the path, or the circle about a point, touches)",
+            has_slide,
+            erase
+        ),
         cmd!(query "ink.pen", "Pen", [], None, "{color?: {rgb: #RRGGBB}, width?: pt} → {tool, color, width}", has_slide, |s, p| pen(s, p, "pen")),
         cmd!(query "ink.pencil", "Pencil", [], None, "{color?: {rgb: #RRGGBB}, width?: pt} → {tool, color, width}", has_slide, |s, p| pen(s, p, "pencil")),
         cmd!(query "ink.highlighter", "Highlighter", [], None, "{color?: {rgb: #RRGGBB}, width?: pt} → {tool, color, width}", has_slide, |s, p| pen(s, p, "highlighter")),
@@ -168,7 +176,8 @@ fn add(s: &mut Session, p: &Value) -> Result<Value> {
 }
 
 /// Deletes the strokes `gesture`'s path touches on the slide being edited, in one edit (none when
-/// it touches none). Answers how many.
+/// it touches none). An ink layer left with no stroke goes too, with its animations. Answers how
+/// many strokes went.
 pub fn erase_strokes(s: &mut Session, gesture: &EraserGesture) -> Result<usize> {
     let st = s.doc()?;
     let mut hits: Vec<(ShapeId, Vec<usize>)> = Vec::new();
@@ -187,6 +196,7 @@ pub fn erase_strokes(s: &mut Session, gesture: &EraserGesture) -> Result<usize> 
     }
     s.edit(|doc, sel| {
         let list = crate::shapes_mut(doc, sel).ok_or_else(|| bad("drawing.erase", "no slide"))?;
+        let mut emptied = Vec::new();
         for (id, hit) in &hits {
             if let Some(sh) = kition_slide_model::find_shape_mut(list, *id)
                 && let ShapeKind::Ink { strokes } = &mut sh.kind
@@ -197,7 +207,13 @@ pub fn erase_strokes(s: &mut Session, gesture: &EraserGesture) -> Result<usize> 
                     i += 1;
                     keep
                 });
+                if strokes.is_empty() {
+                    emptied.push(*id);
+                }
             }
+        }
+        if !emptied.is_empty() {
+            edit::remove_from_slide(doc, sel, &emptied)?;
         }
         Ok(())
     })?;
@@ -259,6 +275,24 @@ mod tests {
         assert_eq!((pen.width, pen.color.clone()), (2.0, Some(dm::Color::rgb(kition_slide_color::Rgb(0xC0, 0, 0)))));
         assert!((pen.points[0][0] - 100.0).abs() < 0.05 && (pen.points[1][0] - 200.0).abs() < 0.05, "{:?}", pen.points);
         assert!(reopened.iter().any(|x| x.tool == InkTool::Highlighter));
+    }
+
+    /// regressions/issue-erased-ink-layer: the last stroke takes its ink layer with it, as one undo
+    /// step; a layer with a stroke left stays.
+    #[test]
+    fn an_ink_layer_goes_with_its_last_stroke() {
+        let layers = |s: &Session| s.doc().unwrap().shapes().iter().filter(|shape| matches!(shape.kind, ShapeKind::Ink { .. })).count();
+        let mut s = Session::with_new();
+        let before = s.doc().unwrap().shapes().len();
+        let strokes = json!({ "strokes": [{ "points": [[100, 100], [200, 100]] }, { "points": [[100, 200], [200, 200]] }] });
+        s.execute("drawing.ink", &strokes).unwrap();
+        // A point and its radius, the other way to say where.
+        assert_eq!(s.execute("drawing.erase", &json!({ "x": 150, "y": 103, "radius": 5 })).unwrap()["erased"], 1);
+        assert_eq!((layers(&s), inks(&mut s).len()), (1, 1));
+        assert_eq!(s.execute("drawing.erase", &json!({ "path": [[150, 180], [150, 220]] })).unwrap()["erased"], 1);
+        assert_eq!((layers(&s), s.doc().unwrap().shapes().len()), (0, before), "no empty ink object is left");
+        s.execute("edit.undo", &json!({})).unwrap();
+        assert_eq!((layers(&s), inks(&mut s).len()), (1, 1), "undo brings the layer back with its stroke");
     }
 
     #[test]

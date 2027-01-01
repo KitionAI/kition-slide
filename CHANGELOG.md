@@ -3,6 +3,8 @@
 ## Unreleased
 
 - A new presentation has the size that was asked for: `slide_create` with `size` `{width, height}` in points, each 72 to 4032. The size was ignored, and every new file was 960 × 540. Slides over 4000 points a side are no longer cut to 4000 when a file opens; a file holds up to 4032.
+- `drawing.erase` takes the circle about a point (`x`, `y`, `radius`) as its description says; `x` was missing from its parameters. Erasing the last stroke of an ink layer deletes the layer, which stayed as an empty object.
+- The description of `slide.fromOutline` says where its slides go: after the current slide.
 - Text goes on shapes, text boxes and table cells. A command that would put text on a connector says to use a text box beside it, and a line that has text stays a line when its end is dragged to a shape.
 
 ## 0.2.2027010100

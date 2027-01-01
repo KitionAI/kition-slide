@@ -369,7 +369,7 @@ features:
     paths: [crates/engine/engine/src/cmd/drawing.rs, crates/engine/engine/src/cmd/ink.rs, bindings/wasm/src/files.rs, crates/engine/engine/src/cmd/format.rs, crates/formats/pptx/src/write/chart.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for the common edits; no case shows them working in the editor.
-    cases: [regressions/issue-written-stroke-fill, regressions/issue-written-text-members, regressions/issue-transform-one-frame, slide.drawing.objects/save-reopen, regressions/issue-chart-look-saved]
+    cases: [regressions/issue-written-stroke-fill, regressions/issue-written-text-members, regressions/issue-transform-one-frame, slide.drawing.objects/save-reopen, regressions/issue-chart-look-saved, regressions/issue-erased-ink-layer]
     since: "2026-11-17"
   - id: slide.draw.ink-tools
     title: "Draw tab pens, highlighter and eraser"

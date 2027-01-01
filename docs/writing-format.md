@@ -201,9 +201,10 @@ Defaults the engine states in its schemas (other defaults are named in the param
   - `title` string or null, chart title, null for none
 - `drawing.ink` (writes): Draws ink strokes (pen, pencil or highlighter) through `points` on the current slide.
   - `strokes` object[], [{tool?: pen|pencil|highlighter, color?, width?, points: [[x, y, pressure?], …]}]
-- `drawing.erase` (writes): Deletes the ink strokes a path, or a circle at `x`, `y`, touches.
-  - `path` json, [[x, y], …] | x
+- `drawing.erase` (writes): Deletes the ink strokes a path, or a circle at `x`, `y`, touches, and an ink layer with its last stroke.
+  - `path` array[], [x, y]
   - `radius` number
+  - `x` number
   - `y` number
 - `theme.list` (reads): Lists the themes, color schemes and font schemes the design commands take. No parameters.
 - `font.embed` (writes): Embeds a TrueType or OpenType font (or collection) from a workspace file or base64 `data` in the presentation, so its text is drawn with it and a .pptx saved from it carries it; answers the family names it is embedded under (each face's family, name ID 1: the one the deck already uses, else the English one). A font whose licence forbids embedding (OS/2 fsType) is refused; one embedded already changes nothing.
@@ -266,7 +267,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 
 ### Insert > Slides From
 
-- `slide.fromOutline` (writes): Adds slides from an outline `text`, a plain string: each top-level line becomes a slide title and the lines under it, indented by a tab, its bullets.
+- `slide.fromOutline` (writes): Adds slides from an outline `text`, a plain string: each top-level line becomes a slide title and the lines under it, indented by a tab, its bullets. They go after the current slide (the run's `target`), in the outline's order, at the end when that is the last one.
   - `text` string, the outline as plain text: a line for each slide's title and, under it, its bullets, each indented by a tab
 
 ### Insert > Media > Audio
