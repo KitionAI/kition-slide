@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-outline-marker-space
+feature: slide.slides.manage
+intent: >-
+  In an outline a `-` or `*` is a list marker when white space follows it. Written against the text it
+  is the text's: a title or a bullet `-$5M` keeps its minus sign, and `**Total**` its marks. Only a minus
+  sign on a digit was kept.
+layer: gate
+dimension: fidelity
+source:
+  kind: probe
+  from: a review of how an outline is read
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-format
+      filter: outline_markers_have_space_after_them
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

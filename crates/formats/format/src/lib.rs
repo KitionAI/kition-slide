@@ -43,6 +43,16 @@ pub fn repair(p: &mut SlideFile) {
     p.slide_size.height = p.slide_size.height.min(4032.0);
 }
 
+/// The text of an outline's line without its list marker: a `-` or `*` with white space after it, or a
+/// `•`. A sign or a mark written against the text is the text's: `-$5M`, `-12%`, `**Total**`.
+fn unmarked(line: &str) -> &str {
+    let line = line.trim();
+    match line.strip_prefix(['-', '*']) {
+        Some(rest) if rest.is_empty() || rest.starts_with(char::is_whitespace) => rest.trim_start(),
+        _ => line.trim_start_matches('•').trim_start(),
+    }
+}
+
 /// Outline text: one slide per unindented line; tab-indented lines become body bullets at their
 /// level (Insert ▸ Slides from Outline, View ▸ Outline copy).
 pub fn outline_to_slides(p: &mut SlideFile, text: &str) -> usize {
@@ -62,10 +72,7 @@ pub fn outline_to_slides(p: &mut SlideFile, text: &str) -> usize {
         let tabs = raw.chars().take_while(|c| *c == '\t').count();
         let spaces = raw.chars().take_while(|c| *c == ' ').count() / 2;
         let level = tabs.max(spaces);
-        // A minus sign on a number belongs to the text, not to the list marker.
-        let line = raw.trim();
-        let signed = line.strip_prefix('-').is_some_and(|rest| rest.trim_start_matches(['.', ',']).starts_with(|c: char| c.is_numeric()));
-        let line = if signed { line } else { line.trim_start_matches(['-', '*', '•']).trim() };
+        let line = unmarked(raw);
         if level == 0 {
             flush(p, cur.take(), &mut made);
             let mut s = defaults::new_slide(p, lay);
@@ -148,5 +155,16 @@ mod tests {
         assert_eq!(outline_to_slides(&mut p, text), 1);
         let out = slides_to_outline(&p, |_, _, para| para.text());
         assert!(out.contains("-12% growth\n\t-42 units\n\t-7 returns\n\tCosts\n\tNotes\n\t-.5\n\tTotal"), "{out}");
+    }
+
+    /// White space after it makes a `-` or a `*` a list marker. One written against the text is the text's.
+    #[test]
+    fn outline_markers_have_space_after_them() {
+        let mut p = defaults::blank_slide_file(defaults::WIDE, kition_slide_model::theme::default_theme(), false);
+        let text = "-$5M in returns\n\t-$5M\n\t- -$7M\n\t- $9M\n\t-\tCosts\n\t-x + 1\n\t*p < 0.05\n\t**Total**\n\t•$5M\n- Plan\n\t- - Nested";
+        assert_eq!(outline_to_slides(&mut p, text), 2);
+        let out = slides_to_outline(&p, |_, _, para| para.text());
+        let want = "-$5M in returns\n\t-$5M\n\t-$7M\n\t$9M\n\tCosts\n\t-x + 1\n\t*p < 0.05\n\t**Total**\n\t$5M\nPlan\n\t- Nested";
+        assert!(out.contains(want), "{out}");
     }
 }
