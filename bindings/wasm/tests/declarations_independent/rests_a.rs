@@ -109,7 +109,7 @@ pub const ROWS: &[Rest] = &[
     ),
     // edit.paste of clipboard shapes: appended to the current slide, offset when a shape with the same number is on it.
     rs(r#"[["edit.copy", {}]]"#, "edit.paste", r#"{}"#, "part,selection", &[("$Rect", "-", "-")]),
-    // edit.paste of clipboard slides: inserted after the current slide, layout kept if it exists, media compared by bytes; the copies' placeholders refit (inheritance).
+    // edit.paste of clipboard slides: inserted after the current slide, into the section of the slide before them, layout kept if it exists, media compared by bytes; the copies' placeholders refit (inheritance).
     // normalized after review: shrink-to-fit text is refit (`autofit::invalidate`) from the placeholders
     // the lookup compares by kind (`resolve::parents`, resolve.rs:60-96; `body` spelled
     // props (including list style), the master's list style for the kind
@@ -132,6 +132,8 @@ pub const ROWS: &[Rest] = &[
             ("$Master/Text Placeholder 2", "text.props,placeholder", "-"),
             ("$Master", "listStyles.body,listStyles.title,theme.fonts", "-"),
             ("root", "defaultTextStyle", "-"),
+            ("$Section:Intro", "slides", "-"),
+            ("$Section:Main", "slides", "-"),
         ],
     )),
     // edit.paste while editing a placeholder: inserts into its body; the title refits (shrink-to-fit) from its layout and master placeholders.

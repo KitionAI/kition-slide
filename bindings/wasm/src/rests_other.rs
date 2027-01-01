@@ -65,16 +65,22 @@ fn delete(scope: &Scope<'_>, holds: &mut Holds, params: &Value, inferred: bool) 
                 holds.all(object.as_str());
             }
         }
-        // The sections' members (the slides leave them), or the section list when there are none.
-        if deck.sections.is_empty() {
-            holds.read("slide-file", &["sections"]);
-        }
-        for section in deck.sections.iter().filter(|section| !section.identity.is_empty()) {
-            holds.read(&format!("section:{}", section.identity), &["slides"]);
-        }
+        // The slides leave their sections.
+        memberships(scope, holds);
         return;
     }
     scope.remove(holds, &scope.targets(params));
+}
+
+/// The sections' members, which slides leave and join, or the section list when there are none.
+fn memberships(scope: &Scope<'_>, holds: &mut Holds) {
+    let sections = &scope.deck().sections;
+    if sections.is_empty() {
+        holds.read("slide-file", &["sections"]);
+    }
+    for section in sections.iter().filter(|section| !section.identity.is_empty()) {
+        holds.read(&format!("section:{}", section.identity), &["slides"]);
+    }
 }
 
 /// Text inserted into or deleted from the body being edited: the body (the slide's notes when
@@ -164,6 +170,7 @@ fn paste(doc: &SlideDocument, scope: &Scope<'_>, holds: &mut Holds, params: &Val
     if !clipboard.slides.is_empty() {
         media(holds);
         scope.pasted_slides(holds, &clipboard.slides);
+        memberships(scope, holds);
         return;
     }
     if !clipboard.shapes.is_empty() {
