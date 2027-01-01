@@ -215,7 +215,7 @@ Defaults the engine states in its schemas (other defaults are named in the param
 - `animation.clear` (writes): Removes every animation from slide `id` (else the current one).
   - `id` string, a slide's id, "slide:<n>", as slide_inspect lists it
 - `animation.list` (reads): Lists the animation effects the animation commands take, with class (entrance, emphasis, exit, path, media), options and a Wheel's spokes. No parameters.
-- `animation.get` (reads): Answers the animations on slide `id` (else the current one) in playing order.
+- `animation.get` (reads): Answers the animations on slide `id` in playing order. Without `id`, on the slide the run is on: the one its `target` names, or an earlier step's `at.part`, `slide.new` or `slide.duplicate` without `ids` went to. A run on none is refused when the presentation has several.
   - `id` string, a slide's id, "slide:<n>", as slide_inspect lists it
 - `comment.edit` (writes): Changes the text of the comment `id` (`comment:…`) and the people it mentions (none when `mentions` is left out); only its author changes it.
   - `body` string, required, The comment's new text

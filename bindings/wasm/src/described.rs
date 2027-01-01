@@ -382,7 +382,9 @@ pub fn describe(id: &str) -> &'static str {
         "animation.list" => {
             "Lists the animation effects the animation commands take, with class (entrance, emphasis, exit, path, media), options and a Wheel's spokes."
         }
-        "animation.get" => "Answers the animations on slide `id` (else the current one) in playing order.",
+        "animation.get" => {
+            "Answers the animations on slide `id` in playing order. Without `id`, on the slide the run is on: the one its `target` names, or an earlier step's `at.part`, `slide.new` or `slide.duplicate` without `ids` went to. A run on none is refused when the presentation has several."
+        }
         "table.state" => "Answers the selected or named table's selected cells, rows, columns and style options, or null when no table is selected.",
         "table.cellFormat" => {
             "Sets the vertical alignment (`verticalAlign`), the text insets (`insets`) and the borders of the selected (or given) cells of a table."

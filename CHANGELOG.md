@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Duplicated slides stay in deck order within their section. Removing a later section with its slides could also delete copies made before it.
+- `animation.get` without `id` reads the slide the run is on: the one its `target` names, or an earlier step went to. In a presentation of several slides an agent's run on none is refused, and the message says how to name one.
 - The slide show and the video export play every transition with its options, Morph and Random among them. They changed slides without one. Back plays the transition of the slide left the other way round.
 - Animations are drawn as what they are: Blinds, Box, Checkerboard, Circle, Diamond, Plus, Strips, Wedge and Wheel uncover that figure, Underline, Bold Flash and the colour effects change the text or the colour, and a text built by word or by letter comes in word by word or letter by letter. Many of them faded or wiped instead.
 - A show goes on by itself after a slide's time, stays on a click where the slide says so, passes hidden slides, starts again where it loops, and plays the custom show or the range set up.

@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-animations-of-which-slide
+feature: slide.animations.set
+intent: >-
+  An agent's animation.get is of the slide its call names, by id, by the run's target or by a step
+  before it, or of the slide a step before it made, with and without basis; so is a host's through
+  the tools. In a presentation of several slides a call that names none is refused, saying how to
+  name one, and so is one whose slide is gone: deleted, or its making undone. The editor's own reads
+  the slide it is on.
+layer: gate
+source:
+  kind: issue
+  from: animation.get answered an empty list for the first slide after an animation was set on another (2026-12-31)
+  license: owned
+input: []
+steps:
+  - cargo-test: { package: kition-slide-kit, test: animations_of_a_slide }
+  - cargo-test: { package: kition-slide, test: animations_read }
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"

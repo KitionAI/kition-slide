@@ -182,10 +182,25 @@ impl SlideDocument {
             crate::agent::check_call(self, command, &params).map_err(crate::params_failure)?;
         }
         self.refuse_unknown(command, &params)?;
+        let listed = kition_kit::dispatch::takes_listed_form(origin.kind);
+        if listed {
+            crate::agent::names_its_slide(self, command, &params).map_err(crate::params_failure)?;
+        }
         // A process that serves agents only answers as an agent reads it, also the reads Kition's
         // tools make themselves (the part `slide_inspect {target: {id}}` lists).
         let shown = agent || crate::agent::agents_only();
+        // With `ids`, `slide.duplicate` stays at the place it was at, whichever slide is there then.
+        let makes = listed && crate::agent::GOES_TO_ITS_SLIDE.contains(&command) && params.get("ids").is_none_or(Value::is_null);
+        let slides = self.pres().filter(|_| makes).map(|deck| deck.slides.iter().map(|slide| slide.id).collect::<Vec<_>>());
         let result = self.run_named(command, params, shown, |session, params| session.execute_as(command, params, origin));
+        // The slide a step made and went to is the one the next steps of its call act on.
+        if let Some(slides) = slides
+            && let Some(made) = self.current_slide_id().filter(|id| !slides.contains(id))
+        {
+            self.named_slide = Some(made);
+        }
+        // A slide that is gone is named no more: one made later may have its id.
+        self.named_slide = self.named_slide.filter(|id| self.pres().is_some_and(|deck| deck.slides.iter().any(|slide| slide.id == *id)));
         self.take_requests();
         result
     }

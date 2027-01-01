@@ -245,6 +245,10 @@ pub struct SlideDocument {
     premise_plan: bool,
     /// A live batch's available parts, refreshed between its command and model operations.
     batch_media: RefCell<Weak<Mutex<BatchMedia>>>,
+    /// The slide the call under way named (its `target`, a step's `at.part` or `on`) or made. While it
+    /// is the current one, a read of the current slide is of the slide the call means
+    /// ([`agent::names_its_slide`]); after it is deleted, or its making undone, another is current.
+    named_slide: Option<kition_slide_model::SlideId>,
     /// The slide a gesture started on; it stays the target until the gesture ends.
     gesture_slide: Option<usize>,
     /// Pointer position (canvas points) for the overlays' hover state.
@@ -601,6 +605,7 @@ impl SlideDocument {
             stills: RefCell::default(),
             premise_plan: false,
             batch_media: RefCell::new(Weak::new()),
+            named_slide: None,
             gesture_slide: None,
             zoom: 1.0,
             cache: RefCell::new(HashMap::new()),
@@ -1400,6 +1405,15 @@ impl SlideDocument {
 
     fn current_slide(&self) -> usize {
         self.session.active().map_or(0, |state| state.selection.slide)
+    }
+
+    fn current_slide_id(&self) -> Option<kition_slide_model::SlideId> {
+        self.pres().and_then(|deck| deck.slides.get(self.current_slide())).map(|slide| slide.id)
+    }
+
+    /// Whether the current slide is the one the call under way named or made.
+    pub(crate) fn on_named_slide(&self) -> bool {
+        self.named_slide.is_some() && self.named_slide == self.current_slide_id()
     }
 
     /// Premultiplied RGBA of the canvas area at (`x`, `y`) at `scale` pixels per point, from the
@@ -2397,17 +2411,25 @@ impl KitDocument for SlideDocument {
     /// The current slide, the selection (shapes, slides, text being edited, table cells), Slide
     /// Master view, and the tool, as an opaque snapshot ([`kition_slide_engine::EditorState`]).
     fn editor_state(&self) -> Value {
-        self.session.editor_state().and_then(|state| serde_json::to_value(state).ok()).unwrap_or(Value::Null)
+        let mut state = self.session.editor_state().and_then(|state| serde_json::to_value(state).ok()).unwrap_or(Value::Null);
+        // Only within a call: a state kept to put back after one (the person's) says nothing of it.
+        if let (Some(named), Some(state)) = (self.named_slide, state.as_object_mut()) {
+            state.insert(NAMED_SLIDE.to_owned(), json!(named.0));
+        }
+        state
     }
 
     /// Puts back what [`KitDocument::editor_state`] answered; no edit.
     fn restore_editor_state(&mut self, saved: &Value) -> Result<(), String> {
-        if saved.is_null() {
-            return Ok(());
+        let mut saved = saved.clone();
+        let named = saved.as_object_mut().and_then(|state| state.remove(NAMED_SLIDE)).and_then(|id| u32::try_from(id.as_u64()?).ok());
+        if !saved.is_null() {
+            let state: kition_slide_engine::EditorState =
+                serde_json::from_value(saved).map_err(|error| format!("this is not the editor state this kit answered: {error}"))?;
+            self.session.restore_editor_state(&state).map_err(engine_error)?;
         }
-        let state: kition_slide_engine::EditorState =
-            serde_json::from_value(saved.clone()).map_err(|error| format!("this is not the editor state this kit answered: {error}"))?;
-        self.session.restore_editor_state(&state).map_err(engine_error)
+        self.named_slide = named.map(kition_slide_model::SlideId);
+        Ok(())
     }
 
     /// Takes the file as read again (`fresh`) into this session, keeping its undo history and
@@ -2426,7 +2448,12 @@ impl KitDocument for SlideDocument {
             return Err("slides have no timeline: setting the current time (`at.time`) is not available in this kit".into());
         }
         let slide = context.part.as_ref().map(call_slide).transpose()?;
-        self.session.set_call_context(slide, &context.on).map_err(engine_error)
+        self.session.set_call_context(slide, &context.on).map_err(engine_error)?;
+        // The shapes of `on` name their slide. A step that names none acts where the one before it did.
+        if slide.is_some() || !context.on.is_empty() {
+            self.named_slide = self.current_slide_id();
+        }
+        Ok(())
     }
 
     fn derived(&self, ids: &[Value], names: &[String]) -> Result<Vec<kition_kit::DerivedValues>, String> {
@@ -3568,6 +3595,9 @@ fn call_slide(part: &Value) -> Result<CallSlide, String> {
 
 /// The parameter naming the slide a command's `ids` are on ([`SlideDocument::run_named`]).
 pub(crate) const ON_SLIDE: &str = "onSlide";
+
+/// The member of the editor state that keeps `SlideDocument::named_slide` between a call's steps.
+const NAMED_SLIDE: &str = "namedSlide";
 
 /// A comment's anchor as the guard reads it: where in the deck the slide is that `anchor.page` names
 /// by its id, and the shape ids `anchor.ids` lists (`null` without them).

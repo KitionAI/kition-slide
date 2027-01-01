@@ -228,6 +228,22 @@ pub(crate) fn check_call(doc: &crate::SlideDocument, command: &str, params: &Val
     Ok(())
 }
 
+/// Refuses a read of a slide's animations that names no slide of several, for a call in the form
+/// the tools list. The answer does not say which slide it is of, and an empty one reads as "no
+/// animations": it would be that of the slide that happens to be current.
+pub(crate) fn names_its_slide(doc: &crate::SlideDocument, command: &str, params: &Value) -> Result<(), String> {
+    let slides = doc.slide_count();
+    if command != "animation.get" || slides < 2 || doc.on_named_slide() || params.get("id").is_some_and(|id| !id.is_null()) {
+        return Ok(());
+    }
+    Err(format!(
+        "{command}: this call has not named a slide, and the presentation has {slides}: give `id`, the string slide_inspect lists for the slide, such as \"slide:257\", or the run's `target`, {{\"id\": \"slide:257\"}}"
+    ))
+}
+
+/// The commands that go to the slide they make.
+pub(crate) const GOES_TO_ITS_SLIDE: &[&str] = &["slide.duplicate", "slide.new"];
+
 /// A slide or section named by its place (`index` counted from 0, a move's `from`, a section's
 /// `at`, a render's or animation read's `slide`) where the command takes it by id: refused, naming
 /// the parameter and the id's form. Every caller, editor or agent, names slides one way.
