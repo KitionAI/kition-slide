@@ -1,0 +1,30 @@
+format: 1
+id: regressions/issue-timed-slide-spreads-its-steps
+feature: slide.show.slideshow
+intent: >-
+  A slide with a time of its own plays its clicks' steps by itself, in the show and in a film alike.
+  What its steps leave of that time is parted evenly, before each step on a click and after the last;
+  what starts before any click starts at once and counts as a step. The slide is left at its time, or
+  once its steps are over. In the show a click plays the next step at once and the others keep that
+  gap after it, and in a film what repeats until the next click goes on until the next step.
+layer: gate
+source:
+  kind: issue
+  from: 'a review of transitions and animations, 2026-12-31'
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: show_frames
+      filter: a_timed_slide_spreads_its_clicks_over_its_time
+  - cargo-test:
+      package: kition-slide-engine
+      test: film_timeline
+      filter: what_repeats_until_the_next_click_goes_on_until_the_next_step
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2026-12-31"
+timeout_s: 300

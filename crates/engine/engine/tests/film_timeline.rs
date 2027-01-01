@@ -114,6 +114,25 @@ fn a_timed_slide_has_its_transition_its_animations_and_their_sounds() {
 }
 
 #[test]
+fn what_repeats_until_the_next_click_goes_on_until_the_next_step() {
+    let mut s = blue();
+    let bar = run(&mut s, "shape.insert", json!({ "preset": "rect", "frame": { "x": 280, "y": 250, "width": 400, "height": 40 } }))["id"].clone();
+    let mark = run(&mut s, "shape.insert", json!({ "preset": "rect", "frame": { "x": 0, "y": 0, "width": 200, "height": 150 } }))["id"].clone();
+    run(&mut s, "shape.fill", json!({ "ids": [bar, mark], "color": { "rgb": "#f02020" } }));
+    run(&mut s, "animation.add", json!({ "ids": [bar], "effect": "spin", "start": "onClick", "duration": 400 }));
+    run(&mut s, "animation.timing", json!({ "index": 0, "repeat": "untilNextClick" }));
+    run(&mut s, "animation.add", json!({ "ids": [mark], "effect": "appear", "start": "onClick" }));
+    run(&mut s, "transition.timing", json!({ "advanceAfter": 2800 }));
+    let film = film(&mut s, json!({}));
+    assert_eq!(film.frames.len(), 28);
+    // The bar stands upright a quarter of the way round, and again at three quarters.
+    let upright: Vec<bool> = (0..28).map(|at| film.color(at, 0.5, 0.25)[0] > 150).collect();
+    let quarters: Vec<bool> = (0..28).map(|at| (8..20).contains(&at) && at % 2 == 1).collect();
+    assert_eq!(upright, quarters, "round after round from 800 ms on, and still from 2000 ms on");
+    assert_eq!((0..28).position(|at| film.color(at, 0.1, 0.1)[0] > 150), Some(20), "when the next step starts");
+}
+
+#[test]
 fn the_first_slide_comes_in_from_black() {
     let mut s = blue();
     for kind in ["fade", "push", "morph"] {

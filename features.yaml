@@ -259,7 +259,7 @@ features:
     status: has
     commands: [file.export]
     paths: [crates/engine/engine/src/cmd/movie.rs, crates/render/render/src/transition/**, crates/render/render/src/paint.rs, web/src/App.tsx]
-    cases: [slide.file.movie/timed-deck, regressions/issue-film-follows-the-show]
+    cases: [slide.file.movie/timed-deck, regressions/issue-film-follows-the-show, regressions/issue-timed-slide-spreads-its-steps]
     since: "2026-12-14"
   - id: slide.file.export
     title: "Export and render a slide"
@@ -752,5 +752,5 @@ features:
     paths: [crates/engine/engine/src/cmd/review.rs, crates/engine/model/src/lib.rs, web/src/ribbon/SlideShowTab.tsx, web/src/showPlan.ts, web/src/SlideShow.tsx]
     target: "PowerPoint"
     gap: "Set Up Show and Custom Show open their parameter forms, not dialogs of their own. A show set up without narrations or for browsing plays like any other."
-    cases: [slide.show.slideshow/save-reopen, slide.show.slideshow/set-up, regressions/issue-show-starts-and-ends]
+    cases: [slide.show.slideshow/save-reopen, slide.show.slideshow/set-up, regressions/issue-show-starts-and-ends, regressions/issue-timed-slide-spreads-its-steps, regressions/issue-rehearsed-time-without-transition]
     since: "2026-11-17"

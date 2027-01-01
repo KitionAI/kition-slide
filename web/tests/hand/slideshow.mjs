@@ -356,14 +356,37 @@ const list = [
         }, [x, y])
       const both = async () => [await colorAt(0.98, 0.03), await colorAt(0.98, 0.97)].join(', ')
       const arriving = async () => (await show(e).getAttribute('data-arriving')) === 'true'
+      /** How much of the slide's right edge is red, from its top down: where the two slides meet. */
+      const meets = () =>
+        e.frame().evaluate(() => {
+          const canvas = document.querySelector('.slides-show-slide')
+          const { data } = canvas.getContext('2d').getImageData(Math.round(0.98 * canvas.width), 0, 1, canvas.height)
+          let rows = 0
+          while (rows < canvas.height && data[rows * 4] > 180 && data[rows * 4 + 2] < 80) rows++
+          return rows / canvas.height
+        })
+      /** Where the two slides meet, three times while the one pushes the other. */
+      const meeting = async () => {
+        const places = []
+        await e.until(async () => {
+          const at = await meets()
+          if (at > 0.02 && at < 0.98 && at !== places.at(-1)) places.push(at)
+          return places.length === 3
+        }, 60, 25)
+        return places
+      }
       assert(await e.until(async () => (await both()) === 'red, red'), 'the red slide shows')
       await press(e, 'ArrowRight', 0)
       assert.equal(await shown(e), 3, 'a step on goes to the next slide')
       assert(await e.until(async () => (await arriving()) && (await both()) === 'red, blue', 60, 25), 'which comes in from below, pushing the red one up')
+      const up = await meeting()
+      assert(up.length === 3 && up[0] > up[1] && up[1] > up[2], `further up at each moment: ${up}`)
       assert(await e.until(async () => !(await arriving()) && (await both()) === 'blue, blue'), 'until it is there')
       await press(e, 'ArrowLeft', 0)
       assert.equal(await shown(e), 2, 'Back returns to the red slide')
       assert(await e.until(async () => (await arriving()) && (await both()) === 'red, blue', 60, 25), 'the way the blue one came')
+      const down = await meeting()
+      assert(down.length === 3 && down[0] < down[1] && down[1] < down[2], `and the red one comes down, further at each moment: ${down}`)
       assert(await e.until(async () => !(await arriving()) && (await both()) === 'red, red'), 'until the red one is there')
       await press(e, 'ArrowRight', 200)
       assert(await arriving(), 'the transition plays again')
@@ -494,12 +517,24 @@ const list = [
         { command: 'transition.timing', params: { ids: [ids[2]], advanceAfter: 2500 } },
       ])
       await clickBeside(e)
-      const began = Date.now()
+      // When the show came up on the slide, each step was over and the slide was left, as the page sees it.
+      await e.frame().evaluate(() => {
+        window.__turns = []
+        window.__watch = new MutationObserver(() => {
+          const stage = document.querySelector('[data-testid=slides-show]')
+          const at = stage && `${stage.dataset.slide}/${stage.dataset.step}`
+          if (at && at !== window.__turns.at(-1)?.at) window.__turns.push({ at, ms: performance.now() })
+        })
+        window.__watch.observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-slide', 'data-step'] })
+      })
       await press(e, 'Shift+F5', 0)
-      assert(await e.until(async () => (await show(e).getAttribute('data-step').catch(() => null)) === '2', 60), 'both steps play without a click')
-      assert(Date.now() - began < 2300, 'before the slide\'s time has passed')
-      assert.equal(await shown(e), 2, 'and the slide waits for it')
-      assert(await e.until(async () => (await shown(e)) === 3, 60), 'then goes on')
+      assert(await e.until(async () => (await shown(e)) === 3, 100), 'the slide goes on by itself')
+      const turns = await e.frame().evaluate(() => (window.__watch.disconnect(), window.__turns))
+      const left = turns.findIndex(({ at }) => at.startsWith('3/'))
+      assert.deepEqual(turns.slice(0, left).map(({ at }) => at), ['2/0', '2/1', '2/2'], 'both steps play without a click before it')
+      // 1700 ms are left beside the steps: a third of them before each and after the last.
+      const [came, ...passed] = turns.slice(0, left + 1).map(({ ms }) => ms)
+      for (const [at, least] of [966, 1933, 2500].entries()) assert(passed[at] - came > least - 20, `spread over the slide's time: ${passed.map((ms) => Math.round(ms - came))}`)
       await press(e, 'Escape', 600)
 
       await e.setUp([{ command: 'show.setup', params: { withoutAnimation: true } }, { command: 'transition.timing', params: { ids: [ids[2]], advanceAfter: null } }])
@@ -518,6 +553,35 @@ const list = [
         { command: 'transition.timing', params: { ids: [ids[2]], advanceAfter: null } },
         { command: 'drawing.delete', params: { ids: [red.id] } },
       ])
+    }
+  }],
+  // A rehearsed time is from when the slide is in, as a show then counts it: not its transition too.
+  ['rehearse', async (e) => {
+    await prepare(e, 2)
+    const ids = (await e.inspected()).slides.map((slide) => slide.id)
+    const timing = async () => (await e.ask('slide.inspect', { index: 2, select: false })).transition?.advanceAfter
+    try {
+      await e.setUp([{ command: 'transition.set', params: { kind: 'push', option: 'up', duration: 4000, ids: [ids[2]] } }])
+      await e.kit.getByTestId('ribbon-tab-slideShow').click()
+      await e.wait(300)
+      await e.kit.getByTestId('slides-rehearse').click()
+      await e.kit.getByTestId('slides-rehearse-current').click()
+      const arriving = async () => (await show(e).getAttribute('data-arriving')) === 'true'
+      assert(await e.until(async () => (await showing(e)) && (await arriving())), 'the rehearsal starts with the transition')
+      assert(await e.until(async () => !(await arriving())), 'which ends')
+      await e.wait(500)
+      await press(e, 'ArrowRight', 0)
+      assert(await e.until(async () => (await shown(e)) === 3), 'a step on leaves the slide')
+      await press(e, 'Escape', 600)
+      const time = await timing()
+      assert(time >= 500 && time < 3500, `its time is without the 4000 ms of its transition: ${time}`)
+    } finally {
+      if (await showing(e)) await press(e, 'Escape', 600)
+      await e.setUp([
+        { command: 'transition.set', params: { kind: 'none', ids: [ids[2]] } },
+        { command: 'transition.timing', params: { ids: [ids[2]], advanceAfter: null } },
+      ])
+      await e.kit.getByTestId('ribbon-tab-home').click()
     }
   }],
   // On the end screen nothing of the last slide goes on: no picture is drawn and no clip plays.

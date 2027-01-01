@@ -4,7 +4,7 @@ feature: slide.show.slideshow
 intent: >-
   From the current slide is from that slide, the first one too, also where a custom show or a range
   is set up; All Slides takes both back. A slide with a time of its own plays its clicks' steps by
-  itself before it goes on, a show without animation shows its objects as they stand, and on the
+  itself, spread over that time, before it goes on, a show without animation shows its objects as they stand, and on the
   end screen no picture is drawn and no clip plays.
 layer: gate
 source:

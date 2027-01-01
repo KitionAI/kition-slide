@@ -302,11 +302,28 @@ impl Playback {
         self.steps.iter().filter(|step| step.trigger.is_none()).map(|step| step.length_ms).sum()
     }
 
-    /// How long a slide that goes on by itself after `after` ms stays once it has come in, in a show
-    /// and in a film of it alike, in milliseconds: its steps play one after another without a click,
-    /// and it does not leave before they are over.
-    pub fn stay_ms(&self, after: u32) -> f64 {
-        self.length_ms().max(f64::from(after))
+    /// How long a slide that goes on by itself `after` ms after it came in waits before each step on a
+    /// click, in a show and in a film of it alike, in milliseconds. What its own steps leave of that time
+    /// is parted evenly: a part before each of them and one after the last. What starts before any click
+    /// is such a step where there is something, and waits for nothing.
+    pub fn gap_ms(&self, after: u32) -> f64 {
+        let at_once = self.placed.iter().any(|p| p.step == 0);
+        let own = self.steps.iter().skip(1).filter(|step| step.trigger.is_none()).count() + usize::from(at_once);
+        (f64::from(after) - self.length_ms()).max(0.0) / (own + 1) as f64
+    }
+
+    /// When each of the slide's own steps ([`built`](Self::built)) starts without a click, `gap` ms
+    /// after the one before it is over, and when the last is over: in milliseconds from when the slide
+    /// is in.
+    pub fn starts(&self, gap: f64) -> (Vec<f64>, f64) {
+        let mut over = 0.0;
+        let own = self.steps.iter().enumerate().filter(|(_, step)| step.trigger.is_none());
+        let starts = own.map(|(index, step)| {
+            let at = if index == 0 { 0.0 } else { over + gap };
+            over = at + step.length_ms;
+            at
+        });
+        (starts.collect(), over)
     }
 
     /// Every animated shape's state at `moment` (shapes not in the map are as the slide has them).

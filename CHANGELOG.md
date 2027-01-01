@@ -23,7 +23,8 @@
 - The colour chosen for Color Pulse is kept, and so is the one a file gives Complementary Color, Darken or Lighten.
 - In a `.pptx` saved here, a paragraph added to a text animated by paragraph is animated too, a diagonal Wipe transition is diagonal, media controls turned off for the show stay off, and an animation after one that plays back waits until it is back.
 - `animation.sound` and `transition.sound` refuse a file that holds no sound.
-- A slide with an advance time shorter than its transition or its animations plays them all, in the show and in the video export, which stay on it equally long. The export left its animations and sounds out.
+- A slide with an advance time plays its clicks' animations by itself, spread evenly over that time, and stays until they are over where they take longer: in the show and in the video export alike. The show held them until the time had passed, and the export left them and their sounds out where the time was shorter than the transition.
+- Rehearse Timings stores how long each slide was there once it was in. It counted the transition too, so that the show stayed on the slide longer than the rehearsal had.
 - In the video export the first slide comes in from black, audio and video start once their slide is in, Pause, Stop and a second Play do what they say, and a full screen video covers the slide only while it plays.
 - A show without animation shows every object, also one that an animation takes away.
 - During a transition each slide hides and plays its own clips, also where an object on the other slide has the same number.

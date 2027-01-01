@@ -272,7 +272,7 @@ test('no clip goes on once no slide is shown', async () => {
 const engine = (playback = {}) => {
   const asked = []
   const answer = {
-    size: [960, 540], steps: [{ trigger: null, length: 0, loops: false }], triggers: [], cues: [], clips: [], stay: null,
+    size: [960, 540], steps: [{ trigger: null, length: 0, loops: false }], triggers: [], cues: [], clips: [], gap: null,
     transition: { kind: 'none', option: '', duration: 0, parts: false, advanceOnClick: true, advanceAfter: null, sound: null }, ...playback,
   }
   /** How long a picture takes to draw. */
@@ -355,6 +355,101 @@ test('a slide without its animations is one in every picture, and starts nothing
   assert.ok(after.length > 0)
   for (const [, , , , , , none] of after) assert.deepEqual(none, new Uint32Array([]))
   assert.deepEqual(told, [])
+})
+
+/** A slide with `time` of its own, its first step `atOnce` ms long and one step for each of `clicks`; `gap` is the engine's. */
+const timed = (time, gap, atOnce, clicks, { transition = 0, more = [] } = {}) =>
+  engine({
+    gap, steps: [atOnce, ...clicks].map((length) => ({ trigger: null, length, loops: false })).concat(more),
+    transition: { kind: transition ? 'pan' : 'none', option: 'left', duration: transition, parts: false, advanceOnClick: true, advanceAfter: time, sound: null },
+  })
+/** Lets the slide go on by itself, with what a person does at their times; when each click's step starts and the slide is left, in ms from when it is in. */
+const goesBy = async (playing, done = []) => {
+  const starts = []
+  const todo = [...done]
+  for (let turn = 0; turn < 5000; turn += 1) {
+    const next = playing.goesOn()
+    const at = todo.length ? now - playing.stayed() + todo[0][0] : Infinity
+    if (next && Math.max(now, next.at) < at) {
+      now = Math.max(now, next.at)
+      if (next.step === undefined) return { starts, left: playing.stayed() }
+      starts.push(playing.stayed())
+      playing.play(next.step)
+      await frame(0)
+    } else if (at <= now + 10) {
+      now = Math.max(now, at)
+      todo.shift()[1]()
+      await frame(0)
+    } else await frame(10)
+  }
+  throw new Error('it never goes on')
+}
+const near = (given, wanted, what) => {
+  assert.equal(given.starts.length, wanted.starts.length, what)
+  for (const [at, start] of [...wanted.starts, wanted.left].entries()) assert.ok(Math.abs([...given.starts, given.left][at] - start) < 0.01, `${what}: ${JSON.stringify(given)}, not ${JSON.stringify(wanted)}`)
+}
+
+test('a slide with a time of its own spreads its steps over it', async () => {
+  for (const [time, gap, atOnce, clicks, starts, left, transition] of [
+    [6000, 1500, 0, [0, 0, 0], [1500, 3000, 4500], 6000],
+    [6000, 4000 / 3, 0, [1000, 1000], [4000 / 3, 11000 / 3], 6000],
+    [2000, 0, 0, [2000, 2000], [0, 2000], 4000],
+    [5000, 1000, 2000, [0], [3000], 5000],
+    [0, 0, 0, [1000, 1000], [0, 1000], 2000],
+    [3000, 1000, 0, [0, 0], [1000, 2000], 3000, 1500],
+    [1000, 1000, 0, [], [], 1000],
+  ]) {
+    const playing = player(timed(time, gap, atOnce, clicks, { transition }))
+    await playing.open(1, transition ? { from: { slide: 0, done: [0] } } : {})
+    near(await goesBy(playing), { starts, left }, `${time} ms with ${atOnce} ms and ${clicks}`)
+  }
+  const waits = player(timed(null, null, 0, [0]))
+  await waits.open(0)
+  await frame()
+  assert.equal(waits.goesOn(), undefined, 'one without a time waits for a click')
+})
+
+test('a click by hand plays the next step, and the others keep their gap after it', async () => {
+  const click = (playing) => () => void (playing.finish() || playing.play(playing.next()))
+  for (const [clicks, gap, at, starts, left] of [
+    [[0, 0, 0], 1500, [500], [2000, 3500], 6000],
+    [[0, 0, 0], 1500, [100, 200, 300], [], 6000],
+    // The second click ends the step that the first one started.
+    [[1000, 1000], 4000 / 3, [500, 700], [700 + 4000 / 3], 6000],
+  ]) {
+    const playing = player(timed(6000, gap, 0, clicks))
+    await playing.open(0)
+    near(await goesBy(playing, at.map((ms) => [ms, click(playing)])), { starts, left }, `${clicks} with clicks at ${at}`)
+  }
+  // Steps longer than the slide's time: it is left as the last one ends, which a click ended.
+  const playing = player(timed(1000, 0, 0, [3000]))
+  await playing.open(0)
+  near(await goesBy(playing, [[1800, click(playing)]]), { starts: [0], left: 1800 }, 'a long step ended by a click')
+})
+
+test('a step taken back waits for the slide\'s time again', async () => {
+  const playing = player(timed(6000, 2000, 0, [0, 0]))
+  await playing.open(0)
+  const { starts } = await goesBy(playing, [[2500, () => playing.undo()]])
+  assert.deepEqual(starts, [2000, 8500, 10500])
+})
+
+test('a click on an object plays its step without moving the slide\'s own', async () => {
+  const playing = player(timed(6000, 2000, 0, [0, 0], { more: [{ trigger: 7, length: 500, loops: false }] }))
+  await playing.open(0)
+  near(await goesBy(playing, [[2100, () => playing.play(3)]]), { starts: [2000, 4000], left: 6000 }, 'a step of an object between')
+})
+
+test('a slide has been there from when it is in, not from when it comes', async () => {
+  const playing = player(timed(null, null, 0, [], { transition: 1500 }))
+  await playing.open(1, { from: { slide: 0, done: [0] } })
+  assert.equal(playing.stayed(), 0)
+  await frame(700)
+  assert.equal(playing.stayed(), 0, 'on its way in')
+  await frame(900)
+  assert.equal(playing.stayed(), 0, 'in')
+  await frame(400)
+  assert.equal(playing.stayed(), 400)
 })
 
 test('a slide left says so before the next one comes', async () => {

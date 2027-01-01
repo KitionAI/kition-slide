@@ -870,13 +870,13 @@ impl SlideDocument {
     /// The animation steps of slide `index` as the slide show plays them
     /// (`kition_slide_render::Playback`): `{size: [width, height], steps: [{trigger, length}],
     /// triggers: [{id, frame: [x, y, width, height]}], cues: [{step, at, sound | play | pause | stop}],
-    /// clips, transition: {kind, option, duration, parts, advanceOnClick, advanceAfter, sound}, stay}`, with
-    /// `length`, `at`, `duration` and `stay` in milliseconds and the size and frames in slide points. Step 0
+    /// clips, transition: {kind, option, duration, parts, advanceOnClick, advanceAfter, sound}, gap}`, with
+    /// `length`, `at`, `duration` and `gap` in milliseconds and the size and frames in slide points. Step 0
     /// plays as the slide comes up; then one step per click; then the steps a click on a trigger
     /// shape plays. A cue is a sound (its media id) or a clip (its shape's id) that a step starts,
     /// pauses or stops; `clips` are the slide's audio and video (`kition_slide_engine::motion::clips`).
-    /// A slide that goes on by itself stays for `stay` once it has come in, as in a film of it
-    /// (`kition_slide_render::Playback::stay_ms`); `null`: it waits for a click.
+    /// On a slide that goes on by itself each step on a click waits for `gap` after the step before it,
+    /// as in a film of it (`kition_slide_render::Playback::gap_ms`); `null`: it waits for the click.
     /// With `only`, the steps are a preview of those animations (places in the slide's list): all of
     /// them in step 0. `transition` is the one the slide comes in with, `random` picked anew by
     /// `seed`; `parts` says that it moves the slides' contents over their backdrops
@@ -916,9 +916,9 @@ impl SlideDocument {
             "sound": own.sound.map(|id| id.0),
         });
         let clips = kition_slide_engine::motion::clips(pres, index);
-        let stay = own.advance_after_ms.map(|after| playback.stay_ms(after));
+        let gap = own.advance_after_ms.map(|after| playback.gap_ms(after));
         Ok(
-            json!({ "size": [width, height], "steps": steps, "triggers": triggers, "cues": cues, "clips": clips, "transition": transition, "stay": stay }),
+            json!({ "size": [width, height], "steps": steps, "triggers": triggers, "cues": cues, "clips": clips, "transition": transition, "gap": gap }),
         )
     }
 

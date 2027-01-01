@@ -36,8 +36,8 @@ export type Playback = {
   cues: Cue[]
   clips: Clip[]
   transition: Transition
-  /** How long the slide stays once it is in when nobody clicks, as in a film (ms); null: it waits for a click. */
-  stay: number | null
+  /** How long each click's step waits after the step before it when nobody clicks, as in a film (ms); null: it waits for a click. */
+  gap: number | null
 }
 
 /** What a player tells besides its picture: cues as they come due, a transition's sound, and a slide shown and then in. */
@@ -84,10 +84,14 @@ export class SlidePlayer {
   playing: { step: number; since: number } | null = null
   /** A played step of which something repeats until the next click. */
   private looping: { step: number; since: number } | null = null
-  /** When the shown slide had come in (its transition over). */
-  since = 0
+  /** When the shown slide had come in (its transition over); null: it has not. */
+  private entered: number | null = null
+  /** From when the time of a slide that goes on by itself counts: it came in, or its last click was taken back. */
+  private since = 0
+  /** When the last step of the slide's own sequence was over, or the slide came in. */
+  private rested = 0
   /** Its last click was taken back: a slide that goes on by itself waits for its time again. */
-  held = false
+  private held = false
   private coming: Coming | null = null
   private closed = false
   private busy = false
@@ -183,8 +187,6 @@ export class SlidePlayer {
     const [playback, left] = await Promise.all([read(slide), back && from ? read(from.slide) : null])
     if (this.closed || turn !== this.opened) return
     this.playback = playback
-    // A slide shown with all its steps played only waits for its time.
-    if (playback && built) playback.stay = playback.transition.advanceAfter
     if (built || still) this.shown = { slide, done: mainSteps(playback), still }
     const transition = (back ? left : playback)?.transition
     const sound = from !== undefined && !back ? (transition?.sound ?? null) : null
@@ -216,6 +218,7 @@ export class SlidePlayer {
     this.playing = null
     this.looping = null
     this.held = false
+    this.entered = null
     this.playback = null
   }
 
@@ -229,7 +232,7 @@ export class SlidePlayer {
   /** The slide is in: what starts before any click plays. */
   private begin() {
     this.coming = null
-    this.since = performance.now()
+    this.entered = this.since = this.rested = performance.now()
     if (this.playback) this.events.entered?.(this.shown.slide, this.playback)
     const first = this.playback?.steps[0]
     if (!this.shown.done.includes(0)) {
@@ -245,7 +248,7 @@ export class SlidePlayer {
   play(step: number) {
     this.shown = { ...this.shown, done: this.shown.done.filter((d) => d !== step) }
     this.looping = null
-    this.held = false
+    if (this.own(step)) this.held = false
     this.playing = { step, since: performance.now() }
     this.startCues(step)
     this.changed()
@@ -274,7 +277,9 @@ export class SlidePlayer {
   /** The step playing is played; what repeats in it goes on until the next. */
   private settle() {
     if (!this.playing) return
-    const { step } = this.playing
+    const { step, since } = this.playing
+    // It was over at its time, not at the picture that shows it, unless a click ended it before.
+    if (this.own(step)) this.rested = Math.min(performance.now(), since + (this.playback?.steps[step]?.length ?? 0))
     this.endCues(true)
     this.shown = { ...this.shown, done: [...this.shown.done, step] }
     this.looping = this.playback?.steps[step]?.loops ? this.playing : null
@@ -299,6 +304,30 @@ export class SlidePlayer {
     this.changed()
     this.draw()
     return true
+  }
+
+  /** Whether `step` is of the slide's own sequence, not of a click on an object. */
+  private own(step: number) {
+    return this.playback?.steps[step]?.trigger == null
+  }
+
+  /** How long the shown slide has been in, in milliseconds: none of it while it comes in. */
+  stayed(): number {
+    return this.entered === null ? 0 : performance.now() - this.entered
+  }
+
+  /**
+   * What a slide that goes on by itself does next, and when: its next step, or without one left it is
+   * left. Each step waits for the gap after the one before it, also where that one was played by a
+   * click; the slide is left at its time, or once its steps are over. Undefined: something still
+   * moves, or the slide waits for a click.
+   */
+  goesOn(): { step?: number; at: number } | undefined {
+    const { gap = null, transition } = this.playback ?? {}
+    if (gap === null || this.entered === null || this.moving) return undefined
+    const step = this.next()
+    if (step !== undefined && !this.held) return { step, at: this.rested + gap }
+    return { step, at: this.since + (transition?.advanceAfter ?? 0) }
   }
 
   /** The next step of the slide's own sequence, if one is left. */

@@ -40,9 +40,11 @@ The host returns the actual output path. Use that path for delivery.
 - Without `pages` the whole visible deck plays once. Set `includeHidden` to include hidden
   slides. An explicit range plays the named slides in order.
 - With slide timings enabled a slide with a stored advance time holds, after its transition, that
-  long or until its main animations finish, whichever takes longer, as in the slide show. Another
-  slide holds for the requested seconds or until its main animations and finite clips finish,
-  whichever takes longer. Main click steps run in sequence. Object triggers need interaction.
+  long or until its main animations finish, whichever takes longer, as in the slide show. Its main
+  click steps are spread over that time: what the steps leave of it is parted evenly, before each
+  click's step and after the last. Another slide holds for the requested seconds or until its main
+  animations and finite clips finish, whichever takes longer, and its main click steps run in
+  sequence. Object triggers need interaction.
 - Embedded clips start once the slide is in, one that does not play by itself with its Play
   animation; Pause and Stop animations pause and stop them, and Play plays them again.
   The sounds of transitions and animations are in the movie. Trims, looping, fades, volume and audio across slides

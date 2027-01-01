@@ -34,7 +34,7 @@ yet. Its keys, menu and controls are feature `slide.editor.slideshow`. Transitio
 | Subtitles and live captions | yes (cloud speech) | no | AI dimension |
 | Custom shows | yes | defined with `show.customShow`; the show does not play them | |
 | Set Up Show: loop until Esc, kiosk (browsed at a kiosk), show without animation/narration, pen colour, slides range | yes | stored with `show.setup`; the show does not apply them | |
-| Use rehearsed timings | yes | stored; the show does not advance by them | |
+| Use rehearsed timings | yes | yes: the show goes on by them (Use Timings) | |
 
 ## Presenter view
 

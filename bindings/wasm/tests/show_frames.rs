@@ -105,6 +105,82 @@ fn without_animation_shows_the_slide_as_it_stands() {
     }
 }
 
+/// When the slide's own steps start and when it is left without a click, in ms from when it is in, as a
+/// show goes by what it is told: each step on a click once its gap after the one before is over.
+fn goes_on(show: &Value) -> (Vec<f64>, f64) {
+    let gap = show["gap"].as_f64().expect("a slide that goes on by itself");
+    let mut over = 0.0;
+    let mut starts = Vec::new();
+    for (at, step) in show["steps"].as_array().unwrap().iter().filter(|step| step["trigger"].is_null()).enumerate() {
+        starts.push(if at == 0 { 0.0 } else { over + gap });
+        over = starts[at] + step["length"].as_f64().unwrap();
+    }
+    (starts, show["transition"]["advanceAfter"].as_f64().unwrap().max(over))
+}
+
+/// The pictures of a film of the deck, `fps` a second.
+fn film(doc: &mut SlideDocument, fps: u32) -> Vec<kition_slide_media::Frame> {
+    let film = run(doc, "file.export", json!({ "format": "mp4", "fps": fps, "secondsPerSlide": 3, "scale": 0.1 }));
+    let bytes = Arc::new(kition_slide_engine::cmd::base64_decode(film["data"].as_str().unwrap()).unwrap());
+    let mut pictures = kition_slide_media::VideoDecoder::open(bytes).unwrap();
+    std::iter::from_fn(|| pictures.next_frame().unwrap()).collect()
+}
+
+/// A slide that goes on by itself parts what its steps leave of its time evenly, before each step on a
+/// click and after the last one, and is left at its time or once its steps are over: in the show and in
+/// a film of it alike.
+#[test]
+fn a_timed_slide_spreads_its_clicks_over_its_time() {
+    const FPS: u32 = 10;
+    /// The transition, the slide's time, what starts without a click (none: 0) and each click's step;
+    /// when each of these starts and when the slide is left. In ms.
+    type Timed = (u32, u32, u32, &'static [u32], &'static [f64], f64);
+    let cases: [Timed; 7] = [
+        (0, 6000, 0, &[0, 0, 0], &[1500.0, 3000.0, 4500.0], 6000.0),
+        (0, 6000, 0, &[1000, 1000], &[4000.0 / 3.0, 11000.0 / 3.0], 6000.0),
+        (0, 2000, 0, &[2000, 2000], &[0.0, 2000.0], 4000.0),
+        (0, 5000, 2000, &[0], &[3000.0], 5000.0),
+        (0, 0, 0, &[1000, 1000], &[0.0, 1000.0], 2000.0),
+        (1500, 3000, 0, &[0, 0], &[1000.0, 2000.0], 3000.0),
+        (0, 1000, 0, &[], &[], 1000.0),
+    ];
+    for (transition, time, at_once, clicks, starts, left) in cases {
+        let what = format!("{transition} ms, then {time} ms with {at_once} ms and {clicks:?}");
+        let mut doc = SlideDocument::create("Spread.kslide", 960, 540).unwrap();
+        run(&mut doc, "transition.set", json!({ "kind": if transition == 0 { "none" } else { "push" }, "duration": transition.max(100) }));
+        run(&mut doc, "transition.timing", json!({ "advanceAfter": time }));
+        // What takes its time turns in a corner; each click also brings a block of its own.
+        let turns = block(&mut doc, 740, 380);
+        let blocks: Vec<u64> = (0..clicks.len()).map(|at| block(&mut doc, 20 + 240 * at as u32, 20)).collect();
+        if at_once > 0 {
+            run(&mut doc, "animation.add", json!({ "ids": [turns], "effect": "spin", "start": "withPrevious", "duration": at_once }));
+        }
+        for (id, &length) in blocks.iter().zip(clicks) {
+            run(&mut doc, "animation.add", json!({ "ids": [id], "effect": "appear", "start": "onClick" }));
+            if length > 0 {
+                run(&mut doc, "animation.add", json!({ "ids": [turns], "effect": "spin", "start": "withPrevious", "duration": length }));
+            }
+        }
+
+        let (at, leaves) = goes_on(&doc.slide_playback(0, 0, None).unwrap());
+        assert_eq!((at.len(), leaves), (starts.len() + 1, left), "{what}");
+        for (at, start) in at[1..].iter().zip(starts) {
+            assert!((at - start).abs() < 0.001, "the show, {what}: {at}, not {start}");
+        }
+
+        let pictures = film(&mut doc, FPS);
+        let frames = |ms: f64| (ms / 1000.0 * f64::from(FPS) - 0.001).ceil() as usize;
+        assert_eq!(pictures.len(), frames(f64::from(transition) + left), "the film, {what}");
+        for (at, start) in starts.iter().enumerate() {
+            let there = |picture: &kition_slide_media::Frame| {
+                let pixel = ((9 * picture.width + 12 + 24 * at as u32) * 4) as usize;
+                picture.rgba[pixel] > 180 && picture.rgba[pixel + 1] < 120
+            };
+            assert_eq!(pictures.iter().position(there), Some(frames(f64::from(transition) + start)), "click {at} of the film, {what}");
+        }
+    }
+}
+
 /// How long a slide that goes on by itself is there is one rule for the show and for a film of it.
 #[test]
 fn a_film_shows_a_slide_as_long_as_the_show() {
@@ -122,18 +198,16 @@ fn a_film_shows_a_slide_as_long_as_the_show() {
         }
         let show = doc.slide_playback(0, 0, None).unwrap();
         let comes = if show["transition"]["kind"] == "none" { 0.0 } else { show["transition"]["duration"].as_f64().unwrap() };
-        let there = comes + show["stay"].as_f64().unwrap();
+        let there = comes + goes_on(&show).1;
         assert_eq!(there, f64::from(transition + after.max(animations.iter().sum())), "{show}");
-        let film = run(&mut doc, "file.export", json!({ "format": "mp4", "fps": FPS, "secondsPerSlide": 3, "scale": 0.1 }));
-        let bytes = Arc::new(kition_slide_engine::cmd::base64_decode(film["data"].as_str().unwrap()).unwrap());
-        let pictures = kition_slide_media::probe(&bytes).unwrap().video.unwrap().frames;
+        let pictures = film(&mut doc, FPS).len();
         assert_eq!(pictures as f64, (there / 1000.0 * f64::from(FPS)).round(), "{transition} ms, then {after} ms or {animations:?}");
         if !animations.is_empty() {
             run(&mut doc, "animation.remove", json!({ "indices": (0..animations.len()).collect::<Vec<_>>() }));
         }
     }
     run(&mut doc, "transition.timing", json!({ "advanceAfter": null }));
-    assert_eq!(doc.slide_playback(0, 0, None).unwrap()["stay"], Value::Null, "one without a time waits for a click");
+    assert_eq!(doc.slide_playback(0, 0, None).unwrap()["gap"], Value::Null, "one without a time waits for a click");
 }
 
 /// The show tells which slides are set up for it, as the Slide Show tab shows.

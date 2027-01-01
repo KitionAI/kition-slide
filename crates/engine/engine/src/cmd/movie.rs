@@ -9,7 +9,8 @@ use kition_media_assembly::{Mix, MovieWriter, RawFrames};
 use kition_slide_media::{Bytes, ClipParams, Frame, Player, VideoDecoder, VoiceSpec, probe};
 use kition_slide_model::{MediaId, ShapeId, ShapeKind, SlideFile, style, walk};
 use kition_slide_render::{
-    CueKind, Image, Moment, Playback, RenderOpts, ShapeState, TransitionStills, picked_transition, render_morph, render_slide, transition_moves_parts,
+    CueKind, Image, Moment, Playback, RenderOpts, ShapeState, Step, TransitionStills, picked_transition, render_morph, render_slide,
+    transition_moves_parts,
 };
 use serde_json::Value;
 
@@ -140,6 +141,8 @@ struct Page {
     transition: f64,
     playback: Playback,
     steps: Vec<usize>,
+    /// When each of `steps` starts, in milliseconds from when the slide is in.
+    starts: Vec<f64>,
     clips: Vec<Clip>,
     gifs: Vec<ShapeId>,
     /// The audio's icons: what a person clicks on, not a picture of the film.
@@ -153,17 +156,18 @@ impl Page {
         let slide = &doc.slides[index];
         let playback = if doc.show.without_animation { Playback::default() } else { Playback::new(doc, index) };
         let steps = playback.built();
-        let builds = playback.length_ms() / 1000.0;
         let tr = slide.transition.as_ref();
+        let after = tr.and_then(|t| t.advance_after_ms).filter(|_| doc.show.use_timings);
+        // Nobody clicks: with a time of its own a slide parts it between its steps as it does in a show.
+        let (starts, builds) = playback.starts(after.map_or(0.0, |after| playback.gap_ms(after)));
         let transition = tr.filter(|t| !matches!(t.kind.as_str(), "none" | "cut")).map_or(0.0, |t| t.duration_ms as f64 / 1000.0);
         // The animations begin once the slide has come in.
-        let mut hold = fallback.max(transition + builds);
+        let mut hold = fallback.max(transition + builds / 1000.0);
         // What the animations do besides moving shapes, each with when, in seconds from the page's first frame.
         let mut cues = Vec::new();
-        let mut at = transition;
-        for &step in &steps {
-            cues.extend(playback.cues().iter().filter(|cue| cue.step == step).map(|cue| (at + cue.at_ms / 1000.0, cue.kind)));
-            at += playback.steps()[step].length_ms / 1000.0;
+        for (&step, start) in steps.iter().zip(&starts) {
+            let of_step = playback.cues().iter().filter(|cue| cue.step == step);
+            cues.extend(of_step.map(|cue| (transition + (start + cue.at_ms) / 1000.0, cue.kind)));
         }
         cues.sort_by(|(a, _), (b, _)| a.total_cmp(b));
         let mut clips = Vec::new();
@@ -226,13 +230,11 @@ impl Page {
                 clips.push(clip.once(*at));
             }
         }
-        // A slide with a time of its own stays as long as it does in a show.
-        if doc.show.use_timings
-            && let Some(after) = tr.and_then(|t| t.advance_after_ms)
-        {
-            hold = transition + playback.stay_ms(after) / 1000.0;
+        // It leaves then too, or once its steps are over.
+        if let Some(after) = after {
+            hold = transition + builds.max(f64::from(after)) / 1000.0;
         }
-        let page = Self { index, first: 0, end: 0, transition, playback, steps, clips, gifs, icons, resting: resting(slide) };
+        let page = Self { index, first: 0, end: 0, transition, playback, steps, starts, clips, gifs, icons, resting: resting(slide) };
         Ok((page, hold))
     }
 
@@ -251,20 +253,17 @@ impl Page {
     }
 
     fn moment(&self, seconds: f64) -> Moment<'_> {
-        let mut ms = (seconds - self.transition) * 1000.0;
-        if ms < 0.0 {
-            return Moment::default();
+        // A picture at the very moment a step starts has it, whatever the sums round to.
+        let ms = (seconds - self.transition) * 1000.0 + 1e-6;
+        let started = self.starts.iter().take_while(|start| **start <= ms).count();
+        let Some(n) = started.checked_sub(1) else { return Moment::default() };
+        let (step, since) = (self.steps[n], ms - self.starts[n]);
+        let Step { length_ms, loops, .. } = self.playback.steps()[step];
+        // What repeats until the next click goes on until the next step, or the slide's end.
+        if since < length_ms || loops {
+            return Moment { done: &self.steps[..n], playing: Some((step, since)) };
         }
-        for (n, &step) in self.steps.iter().enumerate() {
-            let length = self.playback.steps()[step].length_ms;
-            // What repeats until the next click goes on where none follows.
-            let last = n + 1 == self.steps.len();
-            if ms < length || (last && self.playback.steps()[step].loops) {
-                return Moment { done: &self.steps[..n], playing: Some((step, ms)) };
-            }
-            ms -= length;
-        }
-        Moment { done: &self.steps, playing: None }
+        Moment { done: &self.steps[..started], playing: None }
     }
 }
 
