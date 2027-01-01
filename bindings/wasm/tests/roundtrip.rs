@@ -459,6 +459,43 @@ fn duplicated_slides_in_sections_pass_over_a_slide_in_none() {
 }
 
 #[test]
+fn pasted_slides_join_the_section_of_the_slide_before_them() {
+    let mut doc = new_deck();
+    let first = slide_at(&mut doc, 0);
+    let middle = id_of(&exec(&mut doc, "slide.new", json!({ "title": "Plan" })));
+    let last = id_of(&exec(&mut doc, "slide.new", json!({ "title": "Budget" })));
+    exec(&mut doc, "section.add", json!({ "name": "Main", "slide": first }));
+    exec(&mut doc, "section.add", json!({ "name": "Extra", "slide": middle }));
+    let members = |doc: &mut SlideDocument| -> Vec<Value> {
+        let deck = exec(doc, "file.inspect", json!({}));
+        deck["sections"].as_array().unwrap().iter().map(|section| section["slides"].clone()).collect()
+    };
+    // Two slides, pasted after the first one.
+    exec(&mut doc, "slide.selectSlides", json!({ "indices": [1, 2] }));
+    exec(&mut doc, "edit.copy", json!({ "scope": "slides" }));
+    exec(&mut doc, "slide.first", json!({}));
+    let pasted = exec(&mut doc, "edit.paste", json!({ "scope": "slides" }))["ids"].clone();
+    assert_eq!(members(&mut doc), [json!([first, pasted[0], pasted[1]]), json!([middle, last])]);
+    exec(&mut doc, "edit.undo", json!({}));
+    assert_eq!(members(&mut doc), [json!([first]), json!([middle, last])]);
+    // A slide cut from one section and pasted in the other.
+    exec(&mut doc, "slide.last", json!({}));
+    exec(&mut doc, "edit.cut", json!({ "scope": "slides" }));
+    exec(&mut doc, "slide.first", json!({}));
+    let moved = exec(&mut doc, "edit.paste", json!({ "scope": "slides" }))["ids"][0].clone();
+    assert_eq!(members(&mut doc), [json!([first, moved]), json!([middle])]);
+    assert_survives_save_and_reopen(&mut doc);
+    // After a slide in no section, as one from an outline is: in the section of the nearest before it.
+    exec(&mut doc, "slide.go", json!({ "index": 1 }));
+    exec(&mut doc, "slide.fromOutline", json!({ "text": "Notes" }));
+    exec(&mut doc, "slide.go", json!({ "index": 2 }));
+    let after = exec(&mut doc, "edit.paste", json!({ "scope": "slides" }))["ids"][0].clone();
+    assert_eq!(slide_at(&mut doc, 3), after);
+    assert_eq!(members(&mut doc)[0].as_array().unwrap().last(), Some(&after));
+    assert_eq!(members(&mut doc)[1], json!([middle]));
+}
+
+#[test]
 fn arranged_objects_survive_save_and_reopen() {
     let mut doc = new_deck();
     exec(&mut doc, "slide.new", json!({ "layout": "blank" }));

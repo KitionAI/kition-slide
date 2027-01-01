@@ -7,6 +7,7 @@
 - The description of `slide.fromOutline` says where its slides go: after the current slide.
 - Text goes on shapes, text boxes and table cells. A command that would put text on a connector says to use a text box beside it, and a line that has text stays a line when its end is dragged to a shape.
 - An outline's titles and bullets keep a sign or a mark written against the text, as in `-$5M` or `**Total**`. A `-` or `*` is a list marker when a space or a tab follows it; only a minus sign on a digit was kept.
+- Pasted slides join the section of the slide before them, as duplicated ones do. They were in no section.
 
 ## 0.2.2027010100
 

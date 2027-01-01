@@ -1,0 +1,24 @@
+format: 1
+id: regressions/issue-pasted-slides-section
+feature: slide.slides.sections
+intent: >-
+  Pasted slides join the section of the slide before them, in deck order, as duplicated ones do: several
+  at once, slides cut from another section, and slides after one that is in no section. They were in no
+  section at all.
+layer: gate
+source:
+  kind: probe
+  from: a review of what duplicating and pasting slides do with sections
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: pasted_slides_join_the_section_of_the_slide_before_them
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2027-01-01"
+timeout_s: 60
