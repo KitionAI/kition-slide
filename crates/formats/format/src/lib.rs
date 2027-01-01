@@ -61,7 +61,10 @@ pub fn outline_to_slides(p: &mut SlideFile, text: &str) -> usize {
         let tabs = raw.chars().take_while(|c| *c == '\t').count();
         let spaces = raw.chars().take_while(|c| *c == ' ').count() / 2;
         let level = tabs.max(spaces);
-        let line = raw.trim().trim_start_matches(['-', '*', '•']).trim();
+        // A minus sign on a number belongs to the text, not to the list marker.
+        let line = raw.trim();
+        let signed = line.strip_prefix('-').is_some_and(|rest| rest.trim_start_matches(['.', ',']).starts_with(|c: char| c.is_numeric()));
+        let line = if signed { line } else { line.trim_start_matches(['-', '*', '•']).trim() };
         if level == 0 {
             flush(p, cur.take(), &mut made);
             let mut s = defaults::new_slide(p, lay);
@@ -135,5 +138,14 @@ mod tests {
         assert_eq!(n, 2);
         let o = slides_to_outline(&p, |_, _, para| para.text());
         assert!(o.contains("Intro\n\tPoint one\n\t\tSub point\nSecond"), "{o}");
+    }
+
+    #[test]
+    fn outline_keeps_leading_signs() {
+        let mut p = defaults::blank_slide_file(defaults::WIDE, kition_slide_model::theme::default_theme(), false);
+        let text = "-12% growth\n\t-42 units\n\t- -7 returns\n\t* Costs\n\t• Notes\n\t-.5\n\t•Total";
+        assert_eq!(outline_to_slides(&mut p, text), 1);
+        let out = slides_to_outline(&p, |_, _, para| para.text());
+        assert!(out.contains("-12% growth\n\t-42 units\n\t-7 returns\n\tCosts\n\tNotes\n\t-.5\n\tTotal"), "{out}");
     }
 }

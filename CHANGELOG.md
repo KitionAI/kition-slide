@@ -9,6 +9,7 @@
 - Choosing a transition, an effect or an option plays it on the canvas; Preview plays the slide's again. The Effect Options, Sound and Trigger menus name what they offer and check what is set.
 - Change Case keeps the whole converted selection, including both letters when ß becomes SS. Replacing that selection no longer leaves its last letter behind.
 - The animation pane lists the slide's animations by click. Drag a row to move it, drag its bar to set when it plays and how long, and set its repeat, its sound and what comes after it below the list. On the Animations tab the slide shows the click each object plays on, and a star marks each slide that moves.
+- Importing a text outline keeps minus signs attached to the numbers in slide titles and bullet points. A list marker followed by a space is still removed.
 - Transitions and animations take a sound (`transition.sound`, `animation.sound`): one of 16 by name, or a file. The show and the video export play it.
 - Audio and video on a slide play in the show by themselves, by a click, or by their Play, Pause and Stop animations, with their trim, fades and loop, and in the video export at the same times.
 - `animation.options` sets how much an emphasis does (`amount`), its colour, and `after`: `dim` to `afterColor`, `hide` or `hideOnNextClick`. They are saved in a `.pptx` and read from one.
