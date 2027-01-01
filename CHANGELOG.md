@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.2027010100
+
 - Duplicated slides stay in deck order within their section. Removing a later section with its slides could also delete copies made before it.
 - `animation.get` without `id` reads the slide the run is on: the one its `target` names, or an earlier step went to. In a presentation of several slides an agent's run on none is refused, and the message says how to name one.
 - `drawing.describe` without `ids` answers the slide its objects are on, as `slide`. A run that named no slide read those of the first one and could take them for another's.
