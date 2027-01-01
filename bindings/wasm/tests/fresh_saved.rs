@@ -71,13 +71,13 @@ fn new_slides_have_the_size_that_was_asked_for() {
             assert_eq!(size(&mut reopened), size(&mut doc), "{name}");
             assert!(reopened.summary().ends_with(&format!("{width} × {height} pt")), "{name}: {}", reopened.summary());
         }
-        // No size named, and the document a host makes only to list the commands: 16:9.
-        for (width, height) in [(0, 0), (64, 64), (960, 540)] {
+        // No size named: 16:9.
+        for (width, height) in [(0, 0), (960, 540)] {
             let doc = SlideDocument::create(name, width, height).unwrap();
             assert!(doc.summary().ends_with("960 × 540 pt"), "{name}: {}", doc.summary());
         }
         // A size no slide has is refused with the sizes there are, not made into another one.
-        for (width, height) in [(50, 540), (960, 4033), (0, 540)] {
+        for (width, height) in [(64, 64), (50, 540), (960, 4033), (0, 540)] {
             let refused = SlideDocument::create(name, width, height).err().unwrap();
             assert!(refused.contains(&format!("{width} × {height} pt")) && refused.contains("72 to 4032"), "{refused}");
         }

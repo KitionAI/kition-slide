@@ -38,7 +38,7 @@ mod tests {
 
     #[test]
     fn every_file_parameter_is_declared() {
-        let doc = crate::SlideDocument::create("Untitled.kslide", 64, 64).unwrap_or_else(|error| panic!("{error}"));
+        let doc = crate::SlideDocument::create("Untitled.kslide", 0, 0).unwrap_or_else(|error| panic!("{error}"));
         let problems = kition_kit::files::check(&doc.commands(), FILES, NOT_FILES);
         assert!(problems.is_empty(), "{problems:#?}");
     }
@@ -47,7 +47,7 @@ mod tests {
     /// is typed where the parameter is (`described::key_type`).
     #[test]
     fn the_file_of_an_inserted_picture_is_declared() {
-        let doc = crate::SlideDocument::create("Untitled.kslide", 64, 64).unwrap_or_else(|error| panic!("{error}"));
+        let doc = crate::SlideDocument::create("Untitled.kslide", 0, 0).unwrap_or_else(|error| panic!("{error}"));
         for commands in [doc.commands(), doc.agent_commands()] {
             let insert = commands.iter().find(|command| command.id == "drawing.insert").and_then(|command| command.schema.as_ref());
             let path = insert.map(|schema| schema["picture"]["properties"]["path"].clone()).unwrap_or_default();
