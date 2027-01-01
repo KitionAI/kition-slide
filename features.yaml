@@ -1,6 +1,6 @@
 format: 1
 kit: slide
-updated: "2026-12-26"
+updated: "2026-12-31"
 gate_budget_s: 600
 protected: []
 features:
@@ -303,7 +303,7 @@ features:
     paths: [crates/engine/engine/src/cmd/slide.rs, crates/engine/engine/src/sample.rs, crates/kdm/kdm-model/src/members.rs]
     target: "PowerPoint"
     gap: Save and reopen as .kslide and .pptx is proven by command for the common edits; no case shows them working in the editor.
-    cases: [regressions/issue-schema-freeze-sections, slide.slides.sections/save-reopen]
+    cases: [regressions/issue-schema-freeze-sections, slide.slides.sections/save-reopen, regressions/issue-16]
     since: "2026-11-17"
   - id: slide.shapes.edit
     title: "Insert, size, rotate, flip, adjust, fill, outline, effects, merge and lock shapes"
