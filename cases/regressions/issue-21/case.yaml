@@ -1,0 +1,22 @@
+format: 1
+id: regressions/issue-21
+feature: slide.format.character
+intent: >-
+  When changing the case of a text selection expands a letter, copying and typing cover the whole converted word.
+layer: gate
+dimension: fidelity
+source:
+  kind: issue
+  from: https://github.com/KitionAI/kition-slide/issues/21
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: roundtrip
+      filter: change_case_follows_the_full_selection
+expected:
+  - actual: out:cargo-test
+    compare: exit
+    value: 0
+since: "2027-01-01"

@@ -429,7 +429,7 @@ fn case(s: &mut Session, p: &Value) -> Result<Value> {
             return ok();
         }
         let m = mode.clone();
-        super::text::edit_text(s, move |body, _| {
+        super::text::edit_text(s, move |body, selection| {
             for pi in a.0..=b.0 {
                 let Some(para) = body.paragraphs.get_mut(pi) else { continue };
                 let n = para.char_len();
@@ -450,6 +450,15 @@ fn case(s: &mut Session, p: &Value) -> Result<Value> {
                         }
                     }
                     pos += len;
+                }
+                if pi == b.0 {
+                    // The suffix beyond the selection did not change. Its start moves with the last selected character.
+                    let end = (pi, para.char_len().saturating_sub(n.saturating_sub(to)));
+                    if selection.caret == b {
+                        selection.caret = end;
+                    } else {
+                        selection.anchor = end;
+                    }
                 }
             }
         })?;
