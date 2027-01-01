@@ -741,7 +741,7 @@ features:
     paths: [web/src/ribbon/TransitionsTab.tsx, web/src/ribbon/AnimationsTab.tsx, web/src/ribbon/motionMenus.tsx, web/src/AnimationPane.tsx, web/src/AnimationMarks.tsx, web/src/MotionPreview.tsx, web/src/motion.ts, web/src/focus.ts, web/src/slidePlayer.ts, web/src/useSlideView.ts, web/src/SlidesPanel.tsx, crates/engine/engine/src/motion.rs, bindings/wasm/src/lib.rs, web/tests/hand/motion.mjs]
     target: "PowerPoint"
     gap: "A motion path has no points to edit on the slide. The pane's time line has no zoom of its own: it fits the longest step."
-    cases: [slide.editor.motion/by-hand, slide.editor.motion/names, slide.editor.motion/read-and-preview, regressions/issue-chosen-animation-stays, regressions/issue-preview-sound-to-its-end]
+    cases: [slide.editor.motion/by-hand, slide.editor.motion/names, slide.editor.motion/read-and-preview, regressions/issue-chosen-animation-stays, regressions/issue-preview-sound-to-its-end, regressions/issue-preview-from-overview]
     since: "2026-12-31"
   - id: slide.show.slideshow
     title: "Slide show from start or current slide, setup and custom shows: the show passes hidden slides, plays the range or the custom show set up, goes on by itself after a slide's time (Use Timings) and not by a click where the slide says so, starts again after its last slide where it loops, and shows slides built where it is set up without animation"

@@ -25,7 +25,7 @@ export function AnimationsTab() {
   // An effect's name in the person's language (the engine's English if the catalog lacks it).
   const name = (item: EffectInfo) => t(`animation.${item.id}`)
   /** Plays `indexes` when a choice is to be seen at once. */
-  const show = (indexes: number[]) => view.autoPreview && indexes.length > 0 && view.play(slide, { animations: indexes })
+  const show = (indexes: number[]) => view.previewsChosen && indexes.length > 0 && view.play(slide, { animations: indexes })
   /**
    * Gives the selected objects an effect: in place of the animations chosen by hand, else of all of
    * theirs, or added to them.

@@ -335,6 +335,63 @@ const list = [
     await closePane(e)
   }],
 
+  // Play From leaves out what comes before the one chosen, and draws the slide as it goes.
+  ['play-from', async (e) => {
+    const { box, oval } = await prepare(e)
+    await animate(e, [[box, 'fade'], [oval, 'spin']])
+    await e.setUp([{ command: 'animation.timing', params: { index: 0, duration: 6000 } }, { command: 'animation.timing', params: { index: 1, duration: 600 } }])
+    await openPane(e, 2)
+    await row(e, 1).click()
+    await e.until(async () => (await rowsChosen(e)).join() === '1')
+    const began = Date.now()
+    await id(e, 'slides-animation-play').click()
+    // The oval's middle, in the slide's 960 by 540 points.
+    const drawn = () => e.frame().evaluate(() => {
+      const canvas = document.querySelector('.slides-motion-preview')
+      if (!canvas?.width) return null
+      const at = canvas.width / 960
+      const [r, g, b, a] = canvas.getContext('2d').getImageData(Math.round(480 * at), Math.round(260 * at), 1, 1).data
+      return a === 255 && Math.min(r, g, b) < 235
+    })
+    assert(await e.until(async () => (await drawn()) === true, 40, 50), 'the slide is drawn with its object')
+    assert(await e.until(async () => (await id(e, 'slides-motion-preview').count()) === 0, 60, 50), 'and ends')
+    assert(Date.now() - began < 5000, 'without the six seconds of the one before')
+    await closePane(e)
+  }],
+
+  // Where the slides are an overview or a page of notes, Preview shows the slide and plays it there.
+  ['preview-from-overview', async (e) => {
+    const { box } = await prepare(e)
+    await animate(e, [[box, 'fade']])
+    const view = async (mode) => {
+      await tab(e, 'view')
+      await id(e, `slides-view-${mode}`).click()
+    }
+    const sorter = () => id(e, 'slides-sorter').isVisible()
+    try {
+      for (const mode of ['sorter', 'notesPage']) {
+        await view(mode)
+        assert(await e.until(async () => (await e.kit.locator('.kui-canvas-surface').count()) === 0), `${mode}: no canvas`)
+        await tab(e, 'animations')
+        await id(e, 'slides-animation-preview').click()
+        await previews(e, `Preview from ${mode}`)
+      }
+      // One chosen for the slides of the overview does not leave it.
+      await view('sorter')
+      assert(await e.until(sorter))
+      await tab(e, 'transitions')
+      await id(e, 'slides-transition-push').click()
+      assert(await e.until(async () => (await transition(e))?.kind === 'push'))
+      await e.wait(400)
+      assert(await sorter(), 'the overview stays')
+      await id(e, 'slides-transition-preview').click()
+      await previews(e, 'Preview of a transition')
+      assert(!(await sorter()), 'on the slide')
+    } finally {
+      await view('normal')
+    }
+  }],
+
   ['show-media', async (e) => {
     const { box } = await prepare(e)
     // One plays as the slide comes in, one on the second click.

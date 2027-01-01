@@ -1,0 +1,23 @@
+format: 1
+id: regressions/issue-preview-from-overview
+feature: slide.editor.motion
+intent: >-
+  Preview in the slide sorter and on a notes page shows the slide and plays it there, while a
+  transition chosen in the sorter leaves the sorter in view. Play From in the animation pane draws
+  the slide and leaves out what comes before the animation chosen.
+layer: gate
+source:
+  kind: issue
+  from: 'a review of transitions and animations, 2026-12-31'
+  license: owned
+input: []
+steps:
+  - exec:
+      cmd: [pnpm, --dir, web, exec, node, tests/hand/motion.mjs, chromium, preview-from-overview, play-from]
+expected:
+  - actual: out:exec
+    compare: exit
+    value: 0
+requires: [chromium]
+since: "2026-12-31"
+timeout_s: 300

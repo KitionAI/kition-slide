@@ -34,6 +34,7 @@
 - Float Out goes up or down as its option says, in the show, in the video export and in a saved `.pptx`. A Float In from above in a `.pptx` is read as one.
 - A second change of an object's colour begins from the colour the first one left. It jumped back to the object's own.
 - A thick outline is uncovered with its object by Wipe and the other effects that do so. Half of it showed as the effect began, and its far side only at the end. Vortex and Shred end on the new slide, and Origami begins with the old one, without a jump.
+- Preview in the slide sorter and on a notes page shows the slide and plays it. It did nothing.
 - A long text with a gradient that plays letter by letter needs as much memory as its letters do. One of 10,000 letters took three gigabytes.
 
 ## 0.2.2026123020

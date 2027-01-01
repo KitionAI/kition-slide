@@ -26,7 +26,7 @@ export function TransitionsTab() {
   const options = list.find((item) => item.id === kind)?.options ?? []
   /** Runs a command on the slide's transition, then shows how it comes in now. */
   const set = async (command: string, params: Record<string, unknown>) => {
-    if ((await run(command, params)) !== null && view.autoPreview && params.kind !== 'none') view.play(index, { transition: true })
+    if ((await run(command, params)) !== null && view.previewsChosen && params.kind !== 'none') view.play(index, { transition: true })
   }
   const categories = [...new Set(list.map((item) => item.category))]
   return (
