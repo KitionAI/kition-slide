@@ -493,6 +493,11 @@ fn pasted_slides_join_the_section_of_the_slide_before_them() {
     assert_eq!(slide_at(&mut doc, 3), after);
     assert_eq!(members(&mut doc)[0].as_array().unwrap().last(), Some(&after));
     assert_eq!(members(&mut doc)[1], json!([middle]));
+    // A duplicate of that slide passes over it too: between the pasted slide and the one before it.
+    let none = slide_at(&mut doc, 2);
+    let copy = exec(&mut doc, "slide.duplicate", json!({ "ids": [none] }))["ids"][0].clone();
+    assert_eq!(slide_at(&mut doc, 3), copy);
+    assert_eq!(members(&mut doc), [json!([first, moved, copy, after]), json!([middle])]);
 }
 
 #[test]
