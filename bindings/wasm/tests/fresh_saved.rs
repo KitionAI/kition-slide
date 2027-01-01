@@ -52,3 +52,34 @@ fn a_fresh_document_is_what_its_first_save_opens_as() {
         assert!(found.is_empty(), "{name} after edits: {} differences:\n{}", found.len(), found.join("\n"));
     }
 }
+
+/// regressions/issue-new-slides-size: the size a host names is the size of the slides, before the
+/// first save and after it, and the document starts there: nothing to undo, nothing unsaved of it.
+#[test]
+fn new_slides_have_the_size_that_was_asked_for() {
+    let size = |doc: &mut SlideDocument| doc.execute("file.inspect", json!({})).unwrap()["slideSize"].clone();
+    for name in ["Fresh.pptx", "Fresh.kslide"] {
+        for (width, height) in [(1280, 720), (720, 540), (595, 842), (72, 4032)] {
+            let mut doc = SlideDocument::create(name, width, height).unwrap();
+            assert!(doc.summary().ends_with(&format!("{width} × {height} pt")), "{name}: {}", doc.summary());
+            let undo = doc.commands().into_iter().find(|command| command.id == "edit.undo").unwrap();
+            assert!(!undo.enabled, "{name}: the size is no step to take back");
+            let found = differences(&mut doc, name);
+            assert!(found.is_empty(), "{name} {width} × {height}: {} differences:\n{}", found.len(), found.join("\n"));
+            let saved = doc.save(Some(name)).unwrap();
+            let mut reopened = SlideDocument::open(name, &saved).unwrap();
+            assert_eq!(size(&mut reopened), size(&mut doc), "{name}");
+            assert!(reopened.summary().ends_with(&format!("{width} × {height} pt")), "{name}: {}", reopened.summary());
+        }
+        // No size named, and the document a host makes only to list the commands: 16:9.
+        for (width, height) in [(0, 0), (64, 64), (960, 540)] {
+            let doc = SlideDocument::create(name, width, height).unwrap();
+            assert!(doc.summary().ends_with("960 × 540 pt"), "{name}: {}", doc.summary());
+        }
+        // A size no slide has is refused with the sizes there are, not made into another one.
+        for (width, height) in [(50, 540), (960, 4033), (0, 540)] {
+            let refused = SlideDocument::create(name, width, height).err().unwrap();
+            assert!(refused.contains(&format!("{width} × {height} pt")) && refused.contains("72 to 4032"), "{refused}");
+        }
+    }
+}

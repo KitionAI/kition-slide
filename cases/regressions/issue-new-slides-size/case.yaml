@@ -1,0 +1,25 @@
+format: 1
+id: regressions/issue-new-slides-size
+feature: slide.file.presentations
+intent: >-
+  New slides have the size the host names, in a .pptx and a .kslide, before the first save and
+  after it, with no step to undo; 16:9 when it names none. A side under 72 or over 4032 points is
+  refused with that range. The size was ignored: every new file was 960 × 540, and a side over
+  4000 points was cut to 4000 when a file opened.
+layer: gate
+source:
+  kind: synthetic
+  from: "agents' calls of the published kit, compared with the files they wrote"
+  license: owned
+input: []
+steps:
+  - cargo-test:
+      package: kition-slide-kit
+      test: fresh_saved
+      filter: new_slides_have_the_size_that_was_asked_for
+expected:
+  - actual: out:exit
+    compare: exit
+    value: 0
+since: "2027-01-01"
+timeout_s: 120

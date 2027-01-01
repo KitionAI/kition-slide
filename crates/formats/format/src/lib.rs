@@ -38,8 +38,9 @@ pub fn repair(p: &mut SlideFile) {
     if !(p.slide_size.width.is_finite() && p.slide_size.width >= 1.0 && p.slide_size.height.is_finite() && p.slide_size.height >= 1.0) {
         p.slide_size = defaults::WIDE;
     }
-    p.slide_size.width = p.slide_size.width.min(4000.0);
-    p.slide_size.height = p.slide_size.height.min(4000.0);
+    // 56 inches, the most a presentation file holds (ECMA-376 `ST_SlideSizeCoordinate`).
+    p.slide_size.width = p.slide_size.width.min(4032.0);
+    p.slide_size.height = p.slide_size.height.min(4032.0);
 }
 
 /// Outline text: one slide per unindented line; tab-indented lines become body bullets at their

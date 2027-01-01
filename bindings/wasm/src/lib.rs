@@ -55,6 +55,9 @@ use serde_json::{Value, json};
 pub const MARGIN: f64 = 40.0;
 /// Space between two slides, in points.
 pub const GAP: f64 = 40.0;
+/// The size kition-headless gives the document it makes only to list the commands of, which is
+/// never shown: no slide is so small.
+const LISTED_SIZE: (u32, u32) = (64, 64);
 /// Hit tolerance in screen pixels: the engine measures its handles' reach from it.
 const HIT_PX: f64 = TOL_PX;
 /// The grid spacing a person may set, in points (about 0.035 cm to 7 cm).
@@ -2236,11 +2239,16 @@ impl KitDocument for SlideDocument {
         instance::instantiate_format(bytes, format, params)
     }
 
-    /// New slides with a title slide, 16:9.
-    fn create(name: &str, _width: u32, _height: u32) -> Result<Self, String> {
+    /// New slides with a title slide, each `width` × `height` points; 16:9 (960 × 540) when the host
+    /// names no size (0 × 0), and for the document it makes only to list the commands of
+    /// ([`LISTED_SIZE`]).
+    fn create(name: &str, width: u32, height: u32) -> Result<Self, String> {
         served_by_host();
         let mut session = Session::with_new();
         let state = session.doc_mut().map_err(engine_error)?;
+        if ![(0, 0), LISTED_SIZE].contains(&(width, height)) {
+            cmd::design::new_size(Arc::make_mut(&mut state.doc), f64::from(width), f64::from(height)).map_err(engine_error)?;
+        }
         state.title = cmd::file::document_stem(name).to_owned();
         // The new deck as its file will store it: what a format writes of a blank
         // deck (a master's colour map, saved fit results, view properties) is there before the

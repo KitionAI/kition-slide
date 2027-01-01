@@ -417,41 +417,64 @@ fn slide_size(s: &mut Session, p: &Value) -> Result<Value> {
         Size::new(*w, *h)
     } else {
         Size::new(
-            f64_param(p, "width").ok_or_else(|| bad("slide.size", "missing `width`"))?.clamp(72.0, 4032.0),
-            f64_param(p, "height").ok_or_else(|| bad("slide.size", "missing `height`"))?.clamp(72.0, 4032.0),
+            f64_param(p, "width").ok_or_else(|| bad("slide.size", "missing `width`"))?.clamp(SLIDE_SIDE.0, SLIDE_SIDE.1),
+            f64_param(p, "height").ok_or_else(|| bad("slide.size", "missing `height`"))?.clamp(SLIDE_SIDE.0, SLIDE_SIDE.1),
         )
     };
     let mode = word_param(p, "scale", "slide.size", &["maximize", "ensureFit", "none"])?.unwrap_or("ensureFit").to_string();
     s.edit(|doc, _| {
-        let old = doc.slide_size;
-        let (sx, sy) = (size.width / old.width.max(1.0), size.height / old.height.max(1.0));
-        let (sx, sy, k, ox, oy) = match mode.as_str() {
-            "none" => (1.0, 1.0, 1.0, 0.0, 0.0),
-            "maximize" => {
-                let k = sx.max(sy);
-                (k, k, k, (size.width - old.width * k) / 2.0, (size.height - old.height * k) / 2.0)
-            }
-            _ => {
-                let k = sx.min(sy);
-                (k, k, k, (size.width - old.width * k) / 2.0, (size.height - old.height * k) / 2.0)
-            }
-        };
-        // Masters and layouts stretch to the new size; slides scale by mode.
-        let (msx, msy) = (size.width / old.width.max(1.0), size.height / old.height.max(1.0));
-        for m in &mut doc.masters {
-            let m = Arc::make_mut(m);
-            scale_shapes(&mut m.shapes, msx, msy, 1.0, 0.0, 0.0);
-            for l in &mut m.layouts {
-                scale_shapes(&mut l.shapes, msx, msy, 1.0, 0.0, 0.0);
-            }
-        }
-        for sl in &mut doc.slides {
-            scale_shapes(&mut Arc::make_mut(sl).shapes, sx, sy, k, ox, oy);
-        }
-        doc.slide_size = size;
+        resize(doc, size, &mode);
         Ok(())
     })?;
     Ok(json!({"width": size.width, "height": size.height}))
+}
+
+/// Gives `doc` slides of `size`: its masters and layouts stretch to it, and what is on its slides
+/// scales by `mode` (`slide.size`'s `scale`).
+fn resize(doc: &mut SlideFile, size: Size, mode: &str) {
+    let old = doc.slide_size;
+    let (msx, msy) = (size.width / old.width.max(1.0), size.height / old.height.max(1.0));
+    let (sx, sy, k, ox, oy) = match mode {
+        "none" => (1.0, 1.0, 1.0, 0.0, 0.0),
+        "maximize" => {
+            let k = msx.max(msy);
+            (k, k, k, (size.width - old.width * k) / 2.0, (size.height - old.height * k) / 2.0)
+        }
+        _ => {
+            let k = msx.min(msy);
+            (k, k, k, (size.width - old.width * k) / 2.0, (size.height - old.height * k) / 2.0)
+        }
+    };
+    for m in &mut doc.masters {
+        let m = Arc::make_mut(m);
+        scale_shapes(&mut m.shapes, msx, msy, 1.0, 0.0, 0.0);
+        for l in &mut m.layouts {
+            scale_shapes(&mut l.shapes, msx, msy, 1.0, 0.0, 0.0);
+        }
+    }
+    for sl in &mut doc.slides {
+        scale_shapes(&mut Arc::make_mut(sl).shapes, sx, sy, k, ox, oy);
+    }
+    doc.slide_size = size;
+}
+
+/// The least and the most points a side of a slide has.
+pub const SLIDE_SIDE: (f64, f64) = (72.0, 4032.0);
+
+/// Gives the new document `doc` slides of `width` × `height` points, as `slide.size` does, with no
+/// undo step: it is the size the document starts with.
+pub fn new_size(doc: &mut SlideFile, width: f64, height: f64) -> Result<()> {
+    let (least, most) = SLIDE_SIDE;
+    if ![width, height].iter().all(|side| (least..=most).contains(side)) {
+        return Err(crate::EngineError::Other(format!(
+            "a slide of {width} × {height} pt cannot be made: each side is {least} to {most} pt (960 × 540 is 16:9, 720 × 540 is 4:3)"
+        )));
+    }
+    let size = Size::new(width, height);
+    if doc.slide_size != size {
+        resize(doc, size, "ensureFit");
+    }
+    Ok(())
 }
 
 fn header_footer(s: &mut Session, p: &Value) -> Result<Value> {
