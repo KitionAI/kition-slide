@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-heroic-camera-view
+feature: slide.shapes.edit
+intent: >-
+  The two heroic extreme cameras see a shape with their own wide field of view where the file gives none, so
+  its nearer side is much larger.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: crates/render/render/src/camera.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-render, filter: "camera::tests::a_heroic_extreme_camera_sees_from_closer_by" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-02"
+timeout_s: 120

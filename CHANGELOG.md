@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Chinese text starts a line at an opening quotation mark and after a closing one, and never with a dash (——), a wave
+  (～) or a middle dot.
+- A shape turned by one of the two heroic extreme cameras is drawn with that camera's wide field of view.
+
 ## 0.2.2027010117
 
 - A new presentation has the size that was asked for: `slide_create` with `size` `{width, height}` in points, each 72 to 4032. The size was ignored, and every new file was 960 × 540. Slides over 4000 points a side are no longer cut to 4000 when a file opens; a file holds up to 4032.

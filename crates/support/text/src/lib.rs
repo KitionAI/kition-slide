@@ -30,6 +30,7 @@ pub mod datetime;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use kition_office_core::line_breaks;
 use kition_slide_color::Rgba;
 use kition_slide_fonts::script::{self, joins_following, joins_preceding};
 use kition_slide_fonts::{FontDb, FontFace, FontSlot, ScriptTag, ShapeParams};
@@ -966,7 +967,8 @@ fn line_metrics(face: &FontFace, size: f64) -> (f64, f64) {
     (face.ascent * k, face.descent * k)
 }
 
-/// Break opportunities: allowed[i] = a line may start at char i.
+/// Break opportunities: allowed[i] = a line may start at char i. The Unicode rules, and in text with East
+/// Asian characters the rules for its marks ([`line_breaks`]).
 fn break_opportunities(text: &str) -> (Vec<bool>, Vec<bool>) {
     let n = text.chars().count();
     let mut allowed = vec![false; n + 1];
@@ -976,17 +978,26 @@ fn break_opportunities(text: &str) -> (Vec<bool>, Vec<bool>) {
         byte_to_char.insert(b, ci);
     }
     byte_to_char.insert(text.len(), n);
+    let mut breaks = Vec::new();
     for (b, op) in unicode_linebreak::linebreaks(text) {
-        if let Some(&ci) = byte_to_char.get(&b) {
-            if let Some(a) = allowed.get_mut(ci) {
-                *a = true;
-            }
-            if op == unicode_linebreak::BreakOpportunity::Mandatory
-                && let Some(m) = mandatory.get_mut(ci)
-            {
-                *m = true;
-            }
+        breaks.push(b);
+        if op == unicode_linebreak::BreakOpportunity::Mandatory
+            && let Some(m) = byte_to_char.get(&b).and_then(|&ci| mandatory.get_mut(ci))
+        {
+            *m = true;
         }
+    }
+    if text.chars().any(line_breaks::is_east_asian) {
+        line_breaks::keep_marks(text, &mut breaks);
+        line_breaks::part_quotes(text, &mut breaks);
+    }
+    for b in breaks {
+        if let Some(a) = byte_to_char.get(&b).and_then(|&ci| allowed.get_mut(ci)) {
+            *a = true;
+        }
+    }
+    for (a, m) in allowed.iter_mut().zip(&mandatory) {
+        *a |= *m;
     }
     (allowed, mandatory)
 }

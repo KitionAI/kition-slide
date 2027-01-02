@@ -1,0 +1,16 @@
+format: 1
+id: regressions/issue-marks-at-line-ends
+feature: slide.format.paragraph
+intent: >-
+  A line of Chinese text starts at an opening quotation mark and after a closing one, and never with a dash, a
+  wave or a middle dot. Latin text has the Unicode rules alone.
+layer: gate
+dimension: fidelity
+source: { kind: synthetic, from: crates/support/text/src/latin_break_tests.rs, license: owned }
+input: []
+steps:
+  - cargo-test: { package: kition-slide-text, filter: "chinese_marks_stay_with_their_text_and_quotation_marks_part_from_it" }
+expected:
+  - { actual: exit, compare: exit, value: 0 }
+since: "2027-01-02"
+timeout_s: 120

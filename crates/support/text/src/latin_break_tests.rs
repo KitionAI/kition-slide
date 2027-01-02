@@ -179,3 +179,32 @@ fn cjk_text_whose_styles_say_how_lines_break_fills_each_line() {
     let (wrapped, _) = sample_in(deck(None), text, None, width);
     assert_eq!(ranges(&wrapped), [(0, 6), (6, 17)]);
 }
+
+#[test]
+fn chinese_marks_stay_with_their_text_and_quotation_marks_part_from_it() {
+    // The characters a line may start at.
+    let starts = |text: &str| -> Vec<usize> { break_opportunities(text).0.iter().enumerate().filter_map(|(i, a)| a.then_some(i)).collect() };
+    // At an opening quotation mark and after a closing one.
+    assert_eq!(starts("\u{4e00}\u{201c}\u{4e8c}\u{4e09}\u{201d}\u{56db}"), [1, 3, 5, 6]);
+    assert_eq!(starts("\u{4e00}\u{201c}\u{4e8c}\u{201d}\u{ff0c}\u{56db}"), [1, 5, 6]);
+    // Not at a wave, a dash or a middle dot, and not after an opening bracket.
+    for mark in ["\u{ff5e}", "\u{2014}\u{2014}"] {
+        let n = mark.chars().count();
+        assert_eq!(starts(&format!("\u{4e00}\u{4e8c}{mark}\u{4e09}")), [1, 2 + n, 3 + n], "{mark}");
+    }
+    assert_eq!(starts("\u{4e00}\u{b7}\u{4e8c}\u{4e09}"), [3, 4]);
+    assert_eq!(starts("\u{4e00}\u{ff08}\n\u{4e8c}"), [1, 3, 4]);
+    // Latin text has the Unicode rules alone.
+    assert_eq!((starts("a %b"), starts("\u{4e00} %b")), (vec![2, 4], vec![4]));
+    // And the lines follow.
+    let deck = || {
+        let mut pres = SlideFile::default();
+        let mut level = pres.default_text_style.level(0).cloned().unwrap_or_default();
+        level.para.east_asian_line_break = Some(true);
+        pres.default_text_style.set(0, level);
+        pres
+    };
+    let text = "\u{4e00}\u{4e8c}\u{4e09}\u{ff5e}\u{56db}\u{4e94}";
+    let width = sample_in(deck(), text, None, 1000.0).0.lines[0].caret_x[3] + 0.1;
+    assert_eq!(ranges(&sample_in(deck(), text, None, width).0), [(0, 2), (2, 5), (5, 6)]);
+}
